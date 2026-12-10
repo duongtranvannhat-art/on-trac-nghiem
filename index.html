@@ -471,7 +471,7 @@ async function showAtt(u){
     return`<a class="th" href="${url}" download="${esc(f.name)}" title="${esc(f.name)}">${/^image\//.test(f.type)?`<img src="${url}" alt="">`:'<span>📄</span>'}<small>${i+1}. ${esc(f.name)}</small></a>`}).join('');
   const can=!!navigator.canShare&&(()=>{try{return navigator.canShare({files:attFiles})}catch(e){return false}})();
   $('shareBtn').hidden=!can;
-  $('shareHint').textContent=can?'Bấm nút trên rồi chọn ChatGPT, Gemini, Claude… trong danh sách chia sẻ. Yêu cầu đã được sao chép sẵn: nếu ô chat chưa có chữ thì dán vào.'
+  $('shareHint').textContent=can?'Bấm nút trên, chọn ứng dụng ChatGPT, Gemini hoặc Claude trong bảng chia sẻ: ảnh sẽ được đính kèm sẵn. Yêu cầu đã tự sao chép, bạn nhấn giữ ô chat → Dán, rồi gửi. Không thấy ứng dụng AI trong bảng thì bấm “Thêm” hoặc đính kèm ảnh thủ công.'
     :'Trên máy tính: kéo các ảnh trên thả thẳng vào khung chat của AI, hoặc bấm vào từng ảnh để tải về rồi đính kèm.';
 }
 
@@ -731,8 +731,14 @@ const act={
   dropUnits:(v,b)=>arm(b,'Bấm lại để bỏ',()=>{D.units=[];saveDraft();finishUnits()}),
   dropDraft:(v,b)=>arm(b,'Bấm lại để bỏ bản nháp',()=>{D=null;saveDraft();idb.clear().catch(()=>{});uploadView()}),
   copyP:(v,b)=>copyText(D.units[0].p,b),
-  shareAtt:async(v,b)=>{const p=D.units[0].p;try{await navigator.clipboard.writeText(p)}catch(e){}
-    try{await navigator.share({files:attFiles,text:p})}catch(e){if(e?.name!=='AbortError')try{await navigator.share({files:attFiles})}catch(_){log('Điện thoại không gửi được tệp qua chia sẻ. Bạn mở AI và đính kèm các ảnh trên từ thư viện.',1)}}},
+  shareAtt:(v,b)=>{
+    /* Gọi chia sẻ ngay trong lúc bấm (không chờ gì trước), vì điện thoại chỉ cho mở bảng chia sẻ ngay sau cú bấm */
+    const ta=$('mp');try{ta.removeAttribute('readonly');ta.select();document.execCommand('copy');ta.setAttribute('readonly','')}catch(e){}
+    if(!attFiles.length)return log('Không tìm thấy ảnh trên máy này. Bạn chọn lại ảnh ở trang Gửi ngân hàng đề.',1);
+    let p;try{p=navigator.share({files:attFiles,title:'Ảnh đề trắc nghiệm'})}catch(e){p=Promise.reject(e)}
+    p.then(()=>log('Đã chuyển ảnh. Trong ứng dụng AI, nhấn giữ ô chat → Dán để thêm yêu cầu, rồi gửi.'))
+     .catch(e=>{if(e?.name==='AbortError')return;log(`Điện thoại chưa chuyển được ảnh (${e?.name||'lỗi'}). Bạn mở ứng dụng AI, bấm nút đính kèm và chọn các ảnh như hình thu nhỏ ở trên. Yêu cầu đã được sao chép, chỉ cần dán.`,1)});
+  },
   applyManual:()=>{const t=$('ma').value.trim();if(!t)return log('Bạn dán câu trả lời của AI vào ô trước đã.',1);
     try{const u=D.units[0],n=applyUnit(u,pj(t));if(!n)return log(u.k==='ext'?'Không thấy câu hỏi nào trong câu trả lời. Bạn kiểm tra đã dán đủ chưa.':`Đọc được câu trả lời nhưng không khớp câu nào trong ${D.units[0].ids.length} câu của phần này. Có thể bạn dán nhầm câu trả lời của phần khác, hoặc AI chưa trả lời đủ. Bạn kiểm tra lại, hoặc nhắn AI: "trả lời đủ ${D.units[0].ids.length} câu, giữ nguyên số i".`,1);
       D.units.shift();saveDraft();D.units.length?manualView():finishUnits()}catch(e){log(e.message,1)}},
