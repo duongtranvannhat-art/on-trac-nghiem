@@ -461,7 +461,7 @@ function manualView(){
   <div class="log" id="log"></div></section>`;
   if(u.att?.keys?.length)showAtt(u);
 }
-let attFiles=[],attUrls=[];
+let attFiles=[],attUrls=[],shareFiles=[];
 async function showAtt(u){
   attUrls.forEach(x=>URL.revokeObjectURL(x));attUrls=[];
   attFiles=(await Promise.all(u.att.keys.map(k=>idb.get(k).catch(()=>null)))).filter(Boolean);
@@ -470,7 +470,12 @@ async function showAtt(u){
   box.innerHTML=attFiles.map((f,i)=>{const url=URL.createObjectURL(f);attUrls.push(url);
     const dn=`de-phan${D.unitTotal-D.units.length+1}-anh${i+1}.${(f.name.split('.').pop()||'jpg').toLowerCase()}`;
     return`<a class="th" href="${url}" download="${esc(/^image\//.test(f.type)?dn:f.name)}" title="${esc(f.name)}">${/^image\//.test(f.type)?`<img src="${url}" alt="">`:'<span>📄</span>'}<small>${i+1}. ${esc(f.name)}</small></a>`}).join('');
-  const can=!!navigator.canShare&&(()=>{try{return navigator.canShare({files:attFiles})}catch(e){return false}})();
+  /* Đóng gói lại cho giống thư viện ảnh: tên đơn giản, định dạng chuẩn (ứng dụng AI hay từ chối tên lạ hoặc thiếu loại tệp) */
+  shareFiles=[];for(let i=0;i<attFiles.length;i++){const f=attFiles[i];
+    if(/^image\//.test(f.type)||isImgName((f.name||'').toLowerCase())){let b=f;if(!/^image\/(jpeg|png)$/.test(f.type)){try{b=await normImg(f)}catch(e){}}
+      const png=b.type==='image/png';shareFiles.push(new File([b],`anh${i+1}.${png?'png':'jpg'}`,{type:png?'image/png':'image/jpeg',lastModified:Date.now()}))}
+    else shareFiles.push(new File([f],(f.name||`tep${i+1}`).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w.\-]+/g,'_'),{type:f.type||'application/octet-stream'}))}
+  const can=!!navigator.canShare&&(()=>{try{return navigator.canShare({files:shareFiles})}catch(e){return false}})();
   $('shareBtn').hidden=!can;
   $('shareHint').textContent=can?'Bấm nút trên, chọn ứng dụng ChatGPT, Gemini hoặc Claude trong bảng chia sẻ: ảnh sẽ được đính kèm sẵn. Yêu cầu đã tự sao chép, bạn nhấn giữ ô chat → Dán, rồi gửi. Không thấy ứng dụng AI trong bảng thì bấm “Thêm” hoặc đính kèm ảnh thủ công.'
     :'Trên máy tính: kéo các ảnh trên thả thẳng vào khung chat của AI, hoặc bấm vào từng ảnh để tải về rồi đính kèm.';
@@ -738,7 +743,7 @@ const act={
     /* Gọi chia sẻ ngay trong lúc bấm (không chờ gì trước), vì điện thoại chỉ cho mở bảng chia sẻ ngay sau cú bấm */
     const ta=$('mp');try{ta.removeAttribute('readonly');ta.select();document.execCommand('copy');ta.setAttribute('readonly','')}catch(e){}
     if(!attFiles.length)return log('Không tìm thấy ảnh trên máy này. Bạn chọn lại ảnh ở trang Gửi ngân hàng đề.',1);
-    let p;try{p=navigator.share({files:attFiles,title:'Ảnh đề trắc nghiệm'})}catch(e){p=Promise.reject(e)}
+    let p;try{p=navigator.share({files:shareFiles.length?shareFiles:attFiles})}catch(e){p=Promise.reject(e)}
     p.then(()=>log('Đã chuyển ảnh. Trong ứng dụng AI, nhấn giữ ô chat → Dán để thêm yêu cầu, rồi gửi.'))
      .catch(e=>{if(e?.name==='AbortError')return;log(`Điện thoại chưa chuyển được ảnh (${e?.name||'lỗi'}). Bạn mở ứng dụng AI, bấm nút đính kèm và chọn các ảnh như hình thu nhỏ ở trên. Yêu cầu đã được sao chép, chỉ cần dán.`,1)});
   },
