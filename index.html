@@ -141,7 +141,7 @@ const prog=id=>PROG[id]||(PROG[id]={wrong:{},hist:[],seen:''});
 /* seen: chuỗi '0'/'1' theo thứ tự câu, '1' = người này đã làm câu đó ít nhất một lần */
 const isSeen=(p,i)=>(p.seen||'')[i]==='1';
 const seenCount=(p,n)=>{let c=0;for(let i=0;i<n;i++)if(isSeen(p,i))c++;return c};
-const markSeen=(p,idx,n)=>{const a=(p.seen||'').padEnd(n,'0').slice(0,n).split('');for(const i of idx)if(i<n)a[i]='1';p.seen=a.join('')};
+const markSeen=(p,idx,n,v='1')=>{const a=(p.seen||'').padEnd(n,'0').slice(0,n).split('');for(const i of idx)if(i<n)a[i]=v;p.seen=a.join('')};
 const wrongIdx=id=>{const p=prog(id),qs=QS[id];return Object.keys(p.wrong).filter(k=>p.wrong[k]>0&&(!qs||qs[k])).map(Number)};
 const saveDraft=()=>lsSet('tn-draft',D);
 const gaps=()=>({a:D.qs.filter(q=>q.ans==null).length,e:D.qs.filter(q=>!q.exp).length});
@@ -725,12 +725,12 @@ function home(){
   ${BANKS.map(card).join('')||'<div class="empty">Chưa có ai gửi ngân hàng đề.</div>'}`;
 }
 function card(b){
-  const p=prog(b.id),w=Object.values(p.wrong).filter(v=>v>0).length,h=p.hist,last=h[h.length-1],done=seenCount(p,+b.n),left=+b.n-done;
+  const p=prog(b.id),w=Object.values(p.wrong).filter(v=>v>0).length,w2=Object.values(p.wrong).filter(v=>v>1).length,h=p.hist,last=h[h.length-1],done=seenCount(p,+b.n),left=+b.n-done;
   const bars=h.slice(-12).map(x=>{const r=x.n?x.s/x.n*100:0;return`<i class="${r<50?'lo':''}" style="height:${Math.max(6,r)}%"></i>`}).join('');
   return`<article class="set"><div><h3>${esc(b.name)}${b.nAI?`<span class="tag ai">${+b.nAI} câu AI giải</span>`:''}</h3></div>
   <div class="hist" aria-hidden="true">${bars}</div>
-  <div class="prog" style="margin:6px 0 2px;grid-column:1/-1" title="Đã làm ${done}/${+b.n} câu"><i style="width:${b.n?done/b.n*100:0}%"></i></div>
-  <p class="meta">Đã làm ${done}/${+b.n} câu · gửi bởi ${b.by===me.uid?'bạn':esc(b.byName||'một thành viên')} · ${w} câu hay sai · ${last?`lần gần nhất ${last.s}/${last.n}`:'chưa làm'}</p>
+  <div class="prog" style="margin:6px 0 2px;grid-column:1/-1" title="Đã đi qua ${done}/${+b.n} câu"><i style="width:${b.n?done/b.n*100:0}%"></i></div>
+  <p class="meta">Đã đi qua ${done}/${+b.n} câu · gửi bởi ${b.by===me.uid?'bạn':esc(b.byName||'một thành viên')} · ${w} câu đang sai${w2?` (${w2} câu thực sự chưa nhớ)`:''} · ${last?`lần gần nhất ${last.s}/${last.n}`:'chưa làm'}</p>
   <div class="acts"><button class="pri" data-act="setup" data-v="${esc(b.id)}|practice">Luyện tập</button><button data-act="setup" data-v="${esc(b.id)}|exam">Thi thử</button>
   ${done&&left?`<button data-act="setup" data-v="${esc(b.id)}|new">Làm tiếp ${left} câu chưa làm</button>`:''}
   <button data-act="setup" data-v="${esc(b.id)}|wrong" ${w?'':'disabled'}>Ôn câu sai (${w})</button>
@@ -740,20 +740,20 @@ function card(b){
 /* ================= Làm bài ================= */
 async function loadQs(id){if(QS[id])return QS[id];const s=await getDocs(collection(fs,'banks',id,'parts'));QS[id]=s.docs.map(x=>x.data()).sort((a,b)=>a.k-b.k).flatMap(x=>x.qs||[]);return QS[id]}
 function saveProg(id){const p=prog(id);setDoc(doc(fs,'users',me.uid,'prog',id),{bid:id,wrong:p.wrong,hist:p.hist,seen:p.seen||''}).catch(()=>{})}
-const MODES={practice:['Luyện tập','Chọn là biết đúng sai ngay, kèm giải thích.'],exam:['Thi thử','Tính giờ, nộp bài mới chấm điểm.'],wrong:['Ôn câu sai','Chỉ những câu bạn từng làm sai. Làm đúng thì câu đó rời khỏi danh sách.'],new:['Làm tiếp câu chưa làm','Chỉ những câu bạn chưa làm lần nào, để đi hết cả đề. Chọn là biết đúng sai ngay.']};
+const MODES={practice:['Luyện tập','Chọn là biết đúng sai ngay, kèm giải thích.'],exam:['Thi thử','Tính giờ, nộp bài mới chấm điểm.'],wrong:['Ôn câu sai','Chỉ những câu bạn từng làm sai. Làm đúng thì câu đó rời khỏi danh sách.'],new:['Làm tiếp câu chưa làm','Gồm các câu bạn chưa làm và các câu lần gần nhất làm sai, để đi hết cả đề. Chọn là biết đúng sai ngay.']};
 async function setupView(id,mode){
   const b=BANKS.find(x=>x.id===id);if(!b)return home();app.innerHTML='<p class="muted">Đang tải câu hỏi…</p>';
   try{await loadQs(id)}catch(e){app.innerHTML='<p class="log err">Không tải được bộ đề.</p><button data-act="home">← Trang chủ</button>';return}
-  view='setup';const N=QS[id].length,p=prog(id),all=QS[id].map((_,i)=>i),pool=mode==='wrong'?wrongIdx(id):mode==='new'?all.filter(i=>!isSeen(p,i)):all;setup={id,mode,pool};
+  view='setup';const N=QS[id].length,p=prog(id),all=QS[id].map((_,i)=>i),pool=mode==='wrong'?wrongIdx(id).sort((a,b)=>(p.wrong[b]||0)-(p.wrong[a]||0)):mode==='new'?all.filter(i=>!isSeen(p,i)):all;setup={id,mode,pool};
   const done=seenCount(p,N),n=mode==='exam'?Math.min(40,pool.length):mode==='new'?Math.min(40,pool.length):pool.length;
-  if(!pool.length){app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${MODES[mode][0]}</h2><p>${mode==='new'?`Bạn đã làm hết ${N} câu của đề này.`:'Không có câu nào.'}</p><div class="row">${mode==='new'?`<button class="pri" data-act="resetSeen" data-v="${esc(id)}">Làm lại từ đầu</button>`:''}<button data-act="home">Về trang chủ</button></div></section>`;return}
+  if(!pool.length){app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${MODES[mode][0]}</h2><p>${mode==='new'?`Bạn đã đi hết ${N} câu của đề này.${wrongIdx(id).length?` Còn ${wrongIdx(id).length} câu trong mục câu sai, đó là những câu bạn chưa nhớ: bấm <b>Ôn câu sai</b> để ôn riêng.`:' Không còn câu nào sai, tuyệt vời.'}`:'Không có câu nào.'}</p><div class="row">${mode==='new'&&wrongIdx(id).length?`<button class="pri" data-act="setup" data-v="${esc(id)}|wrong">Ôn ${wrongIdx(id).length} câu sai</button>`:''}${mode==='new'?`<button data-act="resetSeen" data-v="${esc(id)}">Làm lại từ đầu</button>`:''}<button data-act="home">Về trang chủ</button></div></section>`;return}
   app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${MODES[mode][0]}</h2>
   <p class="muted">${esc(b.name)} · ${pool.length} câu. ${MODES[mode][1]}</p>
   <label class="f">Số câu<input id="n" type="number" inputmode="numeric" min="1" max="${pool.length}" value="${n}"></label>
   ${mode==='exam'?`<label class="f">Thời gian (phút)<input id="t" type="number" inputmode="numeric" min="1" value="${Math.max(1,Math.round(n*1.2))}"></label>`:''}
-  ${mode!=='new'&&mode!=='wrong'&&done<N?`<label class="ck"><input type="checkbox" id="pu" checked><span>Ưu tiên câu chưa làm<small>Đã làm ${done}/${N} câu. Lấy các câu chưa làm trước, đủ số câu mới lấy thêm câu đã làm.</small></span></label>`:''}
+  ${mode!=='new'&&mode!=='wrong'&&done<N?`<label class="ck"><input type="checkbox" id="pu" checked><span>Ưu tiên câu chưa làm<small>Đã đi qua ${done}/${N} câu. Lấy các câu chưa làm trước, đủ số câu mới lấy thêm câu đã làm.</small></span></label>`:''}
   <label class="ck"><input type="checkbox" id="sq" checked><span>Xáo trộn thứ tự câu</span></label>
-  ${done?`<p class="meta">Đã làm ${done}/${N} câu của đề. <button class="ghost" data-act="resetSeen" data-v="${esc(id)}" style="min-height:0;padding:0;color:var(--pen)">Xoá đánh dấu đã làm</button></p>`:''}
+  ${done?`<p class="meta">Đã đi qua ${done}/${N} câu của đề. <button class="ghost" data-act="resetSeen" data-v="${esc(id)}" style="min-height:0;padding:0;color:var(--pen)">Xoá đánh dấu đã làm</button></p>`:''}
   <label class="ck"><input type="checkbox" id="so"><span>Xáo trộn thứ tự đáp án<small>Nên tắt nếu có phương án kiểu “Cả A và B đều đúng”.</small></span></label>
   <div class="row"><button class="pri" data-act="start">Bắt đầu</button></div></section>`;
 }
@@ -780,9 +780,12 @@ function quiz(){
 }
 function finish(){
   if(!run)return;stop();const qs=QS[run.id],p=prog(run.id),ex=run.mode==='exam';let ok=0,n=0;const miss=[];
-  run.list.forEach((qi,k)=>{const pk=run.picks[k];if(pk===null&&!ex)return;n++;if(pk===qs[qi].ans){ok++;if(run.mode==='wrong')delete p.wrong[qi]}else{p.wrong[qi]=(p.wrong[qi]||0)+1;miss.push(k)}});
+  /* Đúng: tính là đã làm, rời mục câu sai. Sai lần đầu: vào mục câu sai và coi như chưa làm, để gặp lại khi "Làm tiếp".
+     Sai lần nữa: vẫn ở mục câu sai nhưng tính là đã đi qua, để hết lượt đề còn lại đúng những câu thực sự chưa nhớ */
+  const good=[],bad=[],again=[];
+  run.list.forEach((qi,k)=>{const pk=run.picks[k];if(pk===null&&!ex)return;n++;if(pk===qs[qi].ans){ok++;delete p.wrong[qi];good.push(qi)}else{const prev=p.wrong[qi]||0;p.wrong[qi]=prev+1;(prev?again:bad).push(qi);miss.push(k)}});
   if(!n){run=null;return home()}
-  markSeen(p,run.list.filter((qi,k)=>ex||run.picks[k]!==null),qs.length);
+  markSeen(p,[...good,...again],qs.length,'1');markSeen(p,bad,qs.length,'0');
   p.hist.push({s:ok,n,d:Date.now(),m:run.mode});p.hist=p.hist.slice(-30);saveProg(run.id);const r=run;run=null;result(r,ok,n,miss);
 }
 function result(r,ok,n,miss){
@@ -793,7 +796,7 @@ function result(r,ok,n,miss){
   <div class="score"><b class="${pct<50?'lo':''}">${ok}/${n}</b><span>${pct}% · điểm ${(ok/n*10).toFixed(1).replace('.',',')}/10</span></div>
   <p class="muted">${MODES[r.mode][0]} · ${Math.floor(sec/60)} phút ${sec%60} giây</p>
   <div class="row">${miss.length?`<button class="pri" data-act="redo">Làm lại ${miss.length} câu sai</button>`:''}<button data-act="home">Về trang chủ</button></div>
-  ${miss.length?`<h3 style="margin-top:28px">Các câu sai</h3>${items}`:'<p style="margin-top:24px;font-weight:600">Đúng hết, tuyệt vời.</p>'}</section>`;
+  ${miss.length?`<p class="note" style="margin-top:20px">Các câu sai đã vào mục <b>Ôn câu sai</b>. Câu sai lần đầu được tính là chưa làm nên sẽ gặp lại khi bấm <b>Làm tiếp câu chưa làm</b>. Gặp lại mà làm đúng thì câu đó rời mục câu sai; vẫn sai thì ở lại, đó là những câu bạn thực sự chưa nhớ.</p><h3 style="margin-top:20px">Các câu sai</h3>${items}`:'<p style="margin-top:24px;font-weight:600">Đúng hết, tuyệt vời.</p>'}</section>`;
 }
 
 /* ================= Đăng nhập và quyền ================= */
