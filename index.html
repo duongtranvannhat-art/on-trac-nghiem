@@ -303,9 +303,10 @@ async function unzip(list){
 async function collect(files,o){
   const manual=!isApi(),parts=[],attach=[];
   const imgs=[];
-  const oa=async(get,name,note,file)=>{if(manual){if(note==='ảnh')imgs.push(file);else attach.push({name,note,files:file?[file]:[]});return''}return(await ocr(await get(),o,name)).join('\n')};
+  const oa=async(get,name,note,file)=>{if(manual){if(o.attachAll)return'';if(note==='ảnh')imgs.push(file);else attach.push({name,note,files:file?[file]:[]});return''}return(await ocr(await get(),o,name)).join('\n')};
   for(const f of await unzip(files)){
     if(o.signal.aborted)throw{code:'cancelled'};
+    if(manual&&o.attachAll)attach.push({name:f.name,note:'tệp',files:[f]});
     const n=f.name.toLowerCase(),t=f.type||'';
     if(t.startsWith('image/')||isImgName(n)){parts.push(await oa(async()=>[f],f.name,'ảnh',f));continue}
     if(n.endsWith('.pdf')||t==='application/pdf'){
@@ -330,7 +331,7 @@ async function collect(files,o){
       log(`Đang đọc ${f.name}…`);await loadJS(CDN+'mammoth/1.6.0/mammoth.browser.min.js');
       const r=await window.mammoth.convertToHtml({arrayBuffer:await f.arrayBuffer()},{styleMap:['u => u']});let{text,imgs}=htmlToText(r.value);
       const bl=imgs.map(dataUriBlob),ok=bl.map((b,i)=>b&&b.size>3000?i:-1).filter(i=>i>=0).slice(0,60);
-      if(ok.length){if(manual)attach.push({name:f.name,note:`tệp Word có ${ok.length} hình ảnh`,files:[f]});else{const tx=await ocr(ok.map(i=>bl[i]),o,f.name+' (ảnh trong tệp)');ok.forEach((i,k)=>text=text.replace(`[[ẢNH ${i}]]`,()=>tx[k]||''))}}
+      if(ok.length){if(manual){if(!o.attachAll)attach.push({name:f.name,note:`tệp Word có ${ok.length} hình ảnh`,files:[f]})}else{const tx=await ocr(ok.map(i=>bl[i]),o,f.name+' (ảnh trong tệp)');ok.forEach((i,k)=>text=text.replace(`[[ẢNH ${i}]]`,()=>tx[k]||''))}}
       parts.push(text.replace(/\[\[ẢNH \d+\]\]/g,''));continue;
     }
     if(/\.(pptx|ppsx|potx)$/.test(n)){
@@ -345,7 +346,7 @@ async function collect(files,o){
       parts.push(wb.SheetNames.map(s=>`--- Trang tính ${s} ---\n`+window.XLSX.utils.sheet_to_csv(wb.Sheets[s],{FS:' | ',blankrows:false})).join('\n\n'));continue}
     const raw=await f.text().catch(()=>''),good=(raw.match(/[\p{L}\p{N}\s\p{P}]/gu)||[]).length;
     if(raw.length>50&&good/raw.length>.95){parts.push(raw);continue}
-    if(manual){attach.push({name:f.name,note:'tệp',files:[f]});continue}
+    if(manual){if(!o.attachAll)attach.push({name:f.name,note:'tệp',files:[f]});continue}
     throw{message:`${f.name}: chưa đọc được loại tệp này. Bạn lưu lại thành Word, PDF hoặc chụp ảnh rồi gửi.`};
   }
   for(let i=0;i<imgs.length;i+=10){const g=imgs.slice(i,i+10);attach.push({name:g.map(f=>f.name).join(', '),note:`${g.length} ảnh`,files:g})}
@@ -454,7 +455,7 @@ function manualView(){
   <li><b>Sao chép yêu cầu</b><textarea id="mp" readonly rows="5">${esc(u.p)}</textarea><button class="pri" data-act="copyP">Sao chép yêu cầu</button></li>
   <li><b>Mở AI bạn dùng, dán yêu cầu vào${u.att?' và đính kèm tệp':''}</b>
   ${u.att?`<div class="warn">Nhớ đính kèm ${esc(u.att.note)}${u.att.keys?.length?' dưới đây':`: <b>${esc(u.att.name)}</b>`} vào khung chat của AI, cùng với yêu cầu.</div>
-  ${u.att.keys?.length?`<div class="thumbs" id="thumbs"></div><div class="row" style="margin-top:8px"><button class="pri" data-act="makePdf" id="pdfBtn">Gộp yêu cầu + ${u.att.keys.length} ảnh thành 1 tệp PDF</button><span id="pdfOut" style="display:contents"></span><button data-act="dlAtt">Tải ảnh về máy</button><button class="ghost" data-act="copyImg" id="copyImgBtn">Sao chép từng ảnh</button></div><p class="meta" id="shareHint"></p>`:''}`:''}
+  ${u.att.keys?.length?`<div class="thumbs" id="thumbs"></div><div class="row" style="margin-top:8px"><button class="pri" data-act="makePdf" id="pdfBtn">Gộp yêu cầu + ${u.att.keys.length} tệp đính kèm thành 1 tệp PDF</button><span id="pdfOut" style="display:contents"></span><button data-act="dlAtt">Tải ảnh về máy</button><button class="ghost" data-act="copyImg" id="copyImgBtn">Sao chép từng ảnh</button></div><p class="meta" id="shareHint"></p>`:''}`:''}
   <div class="links">${CHATS.map(([n,h])=>`<a class="btn" href="${h}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>${u.web?'<small class="muted">Nếu AI có nút tìm kiếm trên mạng (Search, Tìm kiếm), hãy bật lên.</small>':''}</li>
   <li><b>Sao chép toàn bộ câu trả lời của AI, dán vào đây</b><textarea id="ma" rows="6" class="ex" placeholder="Dán câu trả lời của AI…"></textarea>
   <div class="row"><button class="pri" data-act="applyManual">Xác nhận phần này</button><button data-act="skipUnit">Bỏ qua phần này</button></div></li></ol>
@@ -477,18 +478,48 @@ function textPages(text){
     put(line)}
   return pages;
 }
+/* Phông chữ có dấu tiếng Việt cho trang chữ trong PDF */
+let fontB64=null;
+async function vnFont(){if(fontB64!==null)return fontB64;
+  try{const r=await fetch('https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans.ttf');if(!r.ok)throw 0;const u=new Uint8Array(await r.arrayBuffer());let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));fontB64=btoa(s)}catch(e){fontB64=''}
+  return fontB64}
+const isPdfF=f=>/\.pdf$/i.test(f.name||'')||f.type==='application/pdf';
+async function fileText(f){const n=(f.name||'').toLowerCase();
+  if(n.endsWith('.docx')){await loadJS(CDN+'mammoth/1.6.0/mammoth.browser.min.js');const r=await window.mammoth.convertToHtml({arrayBuffer:await f.arrayBuffer()},{styleMap:['u => u']});return htmlToText(r.value).text.replace(/\[\[ẢNH \d+\]\]/g,'[hình]')}
+  if(n.endsWith('.doc'))return docText(await f.arrayBuffer());
+  if(/\.(pptx|ppsx)$/.test(n)){const Z=await zipLib(),z=await Z.loadAsync(await f.arrayBuffer());const sl=Object.keys(z.files).filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));let o='';for(let i=0;i<sl.length;i++)o+=`--- Trang chiếu ${i+1} ---\n`+xmlText(await z.file(sl[i]).async('string'),'a:p','a:t')+'\n';return o}
+  if(/\.(xlsx|xls|ods)$/.test(n)){await loadJS(CDN+'xlsx/0.18.5/xlsx.full.min.js');const wb=window.XLSX.read(await f.arrayBuffer(),{type:'array'});return wb.SheetNames.map(x=>`--- ${x} ---\n`+window.XLSX.utils.sheet_to_csv(wb.Sheets[x],{FS:' | ',blankrows:false})).join('\n\n')}
+  if(/\.(html?)$/.test(n))return htmlToText(await f.text()).text;
+  return await f.text();
+}
 async function buildPdf(){
-  const u=D.units[0],imgs=imgList(),part=D.unitTotal-D.units.length+1;
+  const u=D.units[0],files=attFiles,part=D.unitTotal-D.units.length+1;
   log('Đang tạo tệp PDF…');await loadJS(CDN+'jspdf/2.5.1/jspdf.umd.min.js');const{jsPDF}=window.jspdf;
-  const head=`YÊU CẦU CHO AI: làm đúng theo yêu cầu dưới đây. Dữ liệu cần đọc là ${imgs.length} ảnh ở ${imgs.length>1?'các trang':'trang'} tiếp theo của tệp PDF này.`;
-  const tp=textPages(head+'\n\n'+u.p),doc=new jsPDF({unit:'pt',format:[1240,1754],compress:true});
-  tp.forEach((c,i)=>{if(i)doc.addPage([1240,1754],'p');doc.addImage(c.toDataURL('image/jpeg',.9),'JPEG',0,0,1240,1754)});
-  for(let i=0;i<imgs.length;i++){log(`Đang thêm ảnh ${i+1}/${imgs.length} vào PDF…`);const j=await toJpg(imgs[i]);doc.addPage([j.w,j.h],j.w>j.h?'l':'p');doc.addImage(j.url,'JPEG',0,0,j.w,j.h)}
-  pdfFile=new File([doc.output('blob')],`de-phan${part}.pdf`,{type:'application/pdf'});pdfUrl=URL.createObjectURL(pdfFile);
+  const font=await vnFont(),doc=new jsPDF({unit:'pt',format:'a4',compress:true});let first=true;
+  const PW=595,PH=842,M=40;
+  if(font){doc.addFileToVFS('DejaVuSans.ttf',font);doc.addFont('DejaVuSans.ttf','dv','normal');doc.setFont('dv','normal')}
+  const writeText=(t,size)=>{
+    if(!font){textPages(t).forEach(c=>{if(!first)doc.addPage('a4','p');first=false;doc.addImage(c.toDataURL('image/jpeg',.85),'JPEG',0,0,PW,PH)});return}
+    doc.setFontSize(size);const lh=size*1.4,lines=doc.splitTextToSize(t.replace(/\t/g,'  '),PW-2*M);let y=PH;
+    for(const l of lines){if(y+lh>PH-M){if(!first)doc.addPage('a4','p');first=false;y=M+size}doc.text(l,M,y);y+=lh}};
+  const pdfs=[],names=files.map(f=>f.name).join(', ');
+  writeText(`YÊU CẦU CHO AI: làm đúng theo yêu cầu dưới đây. Tài liệu kèm theo (${files.length} tệp: ${names}) nằm ở các trang tiếp theo của tệp PDF này.\n\n${u.p}`,10);
+  for(let i=0;i<files.length;i++){const f=files[i];log(`Đang thêm ${f.name} (${i+1}/${files.length}) vào PDF…`);
+    if(/^image\//.test(f.type)||isImgName((f.name||'').toLowerCase())){const j=await toJpg(f);doc.addPage([j.w,j.h],j.w>j.h?'l':'p');first=false;doc.addImage(j.url,'JPEG',0,0,j.w,j.h);continue}
+    if(isPdfF(f)){pdfs.push(f);continue}
+    let t='';try{t=await fileText(f)}catch(e){t=''}
+    writeText(`===== TỆP: ${f.name} =====\n\n${t.trim()||'(không đọc được nội dung tệp này)'}`,9);
+  }
+  let bytes=doc.output('arraybuffer');
+  if(pdfs.length){log('Đang ghép các tệp PDF…');await loadJS(CDN+'pdf-lib/1.17.1/pdf-lib.min.js');const{PDFDocument}=window.PDFLib;
+    const out=await PDFDocument.load(bytes);
+    for(const f of pdfs){try{const src=await PDFDocument.load(await f.arrayBuffer(),{ignoreEncryption:true});const pg=await out.copyPages(src,src.getPageIndices());pg.forEach(x=>out.addPage(x))}catch(e){log(`Không ghép được ${f.name} (tệp bị khoá hoặc lỗi), bỏ qua tệp này.`,1)}}
+    bytes=await out.save();}
+  pdfFile=new File([bytes],`gui-ai-phan${part}.pdf`,{type:'application/pdf'});pdfUrl=URL.createObjectURL(pdfFile);
   const can=!!navigator.canShare&&(()=>{try{return navigator.canShare({files:[pdfFile]})}catch(e){return false}})();
   $('pdfOut').innerHTML=`${can?'<button class="pri" data-act="sharePdf">Gửi PDF sang ứng dụng AI</button>':''}<a class="btn" href="${pdfUrl}" download="${pdfFile.name}">Tải PDF về máy</a>`;
   $('pdfBtn').hidden=true;
-  log(`Đã tạo ${pdfFile.name} (${(pdfFile.size/1048576).toFixed(1)} MB, ${tp.length+imgs.length} trang). Yêu cầu đã được sao chép.`);
+  log(`Đã tạo ${pdfFile.name} (${(pdfFile.size/1048576).toFixed(1)} MB). Yêu cầu đã được sao chép.${pdfFile.size>45e6?' Tệp khá lớn, một số ứng dụng AI có thể từ chối; nếu vậy hãy tách giáo trình thành tệp nhỏ hơn.':''}`);
 }
 const imgList=()=>attFiles.filter(f=>/^image\//.test(f.type)||isImgName((f.name||'').toLowerCase()));
 function updCopyBtn(){const b=$('copyImgBtn');if(!b)return;const n=imgList().length;b.hidden=!n||!navigator.clipboard?.write||!window.ClipboardItem;b.textContent=copyIdx>=n?'Sao chép lại từ ảnh 1':`Sao chép ảnh ${copyIdx+1}/${n}`}
@@ -510,7 +541,7 @@ async function showAtt(u){
       const png=b.type==='image/png';shareFiles.push(new File([b],`anh${i+1}.${png?'png':'jpg'}`,{type:png?'image/png':'image/jpeg',lastModified:Date.now()}))}
     else shareFiles.push(new File([f],(f.name||`tep${i+1}`).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w.\-]+/g,'_'),{type:f.type||'application/octet-stream'}))}
   const can=!!navigator.canShare&&(()=>{try{return navigator.canShare({files:shareFiles})}catch(e){return false}})();
-  copyIdx=0;updCopyBtn();pdfFile=null;if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl='';$('pdfBtn').hidden=!imgList().length;
+  copyIdx=0;updCopyBtn();pdfFile=null;if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl='';$('pdfBtn').hidden=!attFiles.length;
   $('shareHint').textContent='Cách nhanh nhất: bấm “Gộp … thành 1 tệp PDF”, rồi “Gửi PDF sang ứng dụng AI” (hoặc “Tải PDF về máy”, vào ứng dụng Tệp / Files → Download, chọn tệp de-phan….pdf → Chia sẻ sang ứng dụng AI). Trang đầu tệp PDF có sẵn yêu cầu; yêu cầu cũng đã được sao chép, bạn dán vào ô chat cho chắc rồi gửi.';
 }
 
@@ -558,11 +589,11 @@ async function startFill(mode){
   if(busy||!D)return;askClose();
   if(mode==='gt'){
     if(gtFiles.length){const ctl=busy=new AbortController();if(view!=='review')review();
-      try{const c=await collect(gtFiles,{signal:ctl.signal,maxOcr:300});await stash(c.attach);GT=buildGT(c.text);GT.attach=c.attach;GT.names=gtFiles.map(f=>f.name).join(', ');gtFiles=[];busy=null}
+      try{const c=await collect(gtFiles,{signal:ctl.signal,maxOcr:300,attachAll:!isApi()});await stash(c.attach);GT=buildGT(c.text);GT.attach=c.attach;GT.names=gtFiles.map(f=>f.name).join(', ');gtFiles=[];busy=null}
       catch(e){busy=null;return log(e?.code==='cancelled'?'Đã dừng.':e?.message||'Không đọc được giáo trình.',1)}}
     if(!GT)return log('Bạn chọn tệp giáo trình trước đã.',1);
   }
-  const tg=D.qs.map((q,i)=>({...q,i})).filter(q=>q.ans==null||!q.exp),B=isApi()?6:12,units=[];
+  const tg=D.qs.map((q,i)=>({...q,i})).filter(q=>q.ans==null||!q.exp),B=isApi()?6:(mode==='gt'?30:15),units=[];
   const att=mode==='gt'&&GT.attach?.length?GT.attach.map(a=>a.name).join(', '):'';
   for(let k=0;k<tg.length;k+=B){const b=tg.slice(k,k+B);units.push({k:'fill',mode,web:mode==='web',ids:b.map(x=>x.i),p:FILL(mode,mode==='gt'?excerpts(b,isApi()?10:6):'',b,att),att:att?{name:att,note:'giáo trình',keys:GT.attach.flatMap(a=>a.keys||[])}:null})}
   D.units=units;D.unitTotal=units.length;saveDraft();
