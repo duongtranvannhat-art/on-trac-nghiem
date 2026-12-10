@@ -454,7 +454,7 @@ function manualView(){
   <li><b>Sao chép yêu cầu</b><textarea id="mp" readonly rows="5">${esc(u.p)}</textarea><button class="pri" data-act="copyP">Sao chép yêu cầu</button></li>
   <li><b>Mở AI bạn dùng, dán yêu cầu vào${u.att?' và đính kèm tệp':''}</b>
   ${u.att?`<div class="warn">Nhớ đính kèm ${esc(u.att.note)}${u.att.keys?.length?' dưới đây':`: <b>${esc(u.att.name)}</b>`} vào khung chat của AI, cùng với yêu cầu.</div>
-  ${u.att.keys?.length?`<div class="thumbs" id="thumbs"></div><div class="row" style="margin-top:8px"><button class="pri" data-act="shareAtt" id="shareBtn" hidden>Gửi ${u.att.keys.length} tệp này sang ứng dụng AI</button></div><p class="meta" id="shareHint"></p>`:''}`:''}
+  ${u.att.keys?.length?`<div class="thumbs" id="thumbs"></div><div class="row" style="margin-top:8px"><button class="pri" data-act="shareAtt" id="shareBtn" hidden>Gửi ${u.att.keys.length} tệp này sang ứng dụng AI</button><button data-act="dlAtt">Tải ${u.att.keys.length} tệp về máy</button></div><p class="meta" id="shareHint"></p>`:''}`:''}
   <div class="links">${CHATS.map(([n,h])=>`<a class="btn" href="${h}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>${u.web?'<small class="muted">Nếu AI có nút tìm kiếm trên mạng (Search, Tìm kiếm), hãy bật lên.</small>':''}</li>
   <li><b>Sao chép toàn bộ câu trả lời của AI, dán vào đây</b><textarea id="ma" rows="6" class="ex" placeholder="Dán câu trả lời của AI…"></textarea>
   <div class="row"><button class="pri" data-act="applyManual">Xác nhận phần này</button><button data-act="skipUnit">Bỏ qua phần này</button></div></li></ol>
@@ -468,7 +468,8 @@ async function showAtt(u){
   const box=$('thumbs');if(!box||view!=='manual')return;
   if(!attFiles.length){box.innerHTML=`<p class="meta">Không tìm thấy tệp trên máy này (có thể đã xoá dữ liệu trình duyệt). Tệp cần đính kèm: ${esc(u.att.name)}</p>`;return}
   box.innerHTML=attFiles.map((f,i)=>{const url=URL.createObjectURL(f);attUrls.push(url);
-    return`<a class="th" href="${url}" download="${esc(f.name)}" title="${esc(f.name)}">${/^image\//.test(f.type)?`<img src="${url}" alt="">`:'<span>📄</span>'}<small>${i+1}. ${esc(f.name)}</small></a>`}).join('');
+    const dn=`de-phan${D.unitTotal-D.units.length+1}-anh${i+1}.${(f.name.split('.').pop()||'jpg').toLowerCase()}`;
+    return`<a class="th" href="${url}" download="${esc(/^image\//.test(f.type)?dn:f.name)}" title="${esc(f.name)}">${/^image\//.test(f.type)?`<img src="${url}" alt="">`:'<span>📄</span>'}<small>${i+1}. ${esc(f.name)}</small></a>`}).join('');
   const can=!!navigator.canShare&&(()=>{try{return navigator.canShare({files:attFiles})}catch(e){return false}})();
   $('shareBtn').hidden=!can;
   $('shareHint').textContent=can?'Bấm nút trên, chọn ứng dụng ChatGPT, Gemini hoặc Claude trong bảng chia sẻ: ảnh sẽ được đính kèm sẵn. Yêu cầu đã tự sao chép, bạn nhấn giữ ô chat → Dán, rồi gửi. Không thấy ứng dụng AI trong bảng thì bấm “Thêm” hoặc đính kèm ảnh thủ công.'
@@ -731,6 +732,8 @@ const act={
   dropUnits:(v,b)=>arm(b,'Bấm lại để bỏ',()=>{D.units=[];saveDraft();finishUnits()}),
   dropDraft:(v,b)=>arm(b,'Bấm lại để bỏ bản nháp',()=>{D=null;saveDraft();idb.clear().catch(()=>{});uploadView()}),
   copyP:(v,b)=>copyText(D.units[0].p,b),
+  dlAtt:()=>{const as=[...document.querySelectorAll('#thumbs a.th')];as.forEach((a,i)=>setTimeout(()=>a.click(),i*400));
+    log(`Đang tải ${as.length} tệp về máy (nếu Chrome hỏi “tải nhiều tệp”, bấm Cho phép). Ảnh có tên de-phan…-anh…, nằm đầu thư mục Tải xuống / Download trong thư viện ảnh. Trong ứng dụng AI, bấm đính kèm và chọn các ảnh mới nhất đó.`)},
   shareAtt:(v,b)=>{
     /* Gọi chia sẻ ngay trong lúc bấm (không chờ gì trước), vì điện thoại chỉ cho mở bảng chia sẻ ngay sau cú bấm */
     const ta=$('mp');try{ta.removeAttribute('readonly');ta.select();document.execCommand('copy');ta.setAttribute('readonly','')}catch(e){}
