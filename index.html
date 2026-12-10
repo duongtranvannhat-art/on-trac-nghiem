@@ -116,7 +116,7 @@ button.ch:hover{border-color:var(--pen);background:var(--penbg)}
 import {firebaseConfig} from './config.js';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {getFirestore,collection,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const L='ABCDEFGH',app=document.getElementById('app'),$=id=>document.getElementById(id),ask=$('ask');
 const CDN='https://cdnjs.cloudflare.com/ajax/libs/';
@@ -583,12 +583,13 @@ async function showAtt(u){
 function addFiles(arr,list){for(const f of list)if(!arr.some(x=>x.name===f.name&&x.size===f.size))arr.push(f)}
 function fileList(arr,a){if(!arr.length)return'';const mb=arr.reduce((s,f)=>s+f.size,0)/1048576;
   return`<li><b>Đã chọn ${arr.length} tệp</b> · ${mb.toFixed(1)} MB</li>`+arr.map((f,i)=>`<li>${esc(f.name)} · ${(f.size/1048576).toFixed(1)} MB <button class="ghost" data-act="${a}" data-v="${i}" aria-label="Bỏ tệp">✕</button></li>`).join('')}
-function uploadView(){
-  view='upload';picked=[];const d=new Date();
-  app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>Gửi ngân hàng đề</h2>
+let upTarget=null;
+function uploadView(target){
+  view='upload';picked=[];const d=new Date();upTarget=target||null;const tb=upTarget&&BANKS.find(x=>x.id===upTarget);if(upTarget&&!tb)upTarget=null;
+  app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${tb?`Thêm câu vào “${esc(tb.name)}”`:'Gửi ngân hàng đề'}</h2>${tb?`<p class="note">Câu mới được nối vào cuối bộ đề hiện có (${+tb.n} câu). Câu trùng với câu đã có sẽ tự bỏ qua. Tiến độ làm bài của mọi người vẫn giữ nguyên.</p>`:''}
   <p class="muted">Đang dùng AI: ${esc(aiLabel())}. <button class="ghost" data-act="aiView" style="padding:0;min-height:0;color:var(--pen)">Đổi</button></p>
   ${D?`<p class="note">Bạn có bản nháp “${esc(D.name)}” (${D.qs.length} câu) chưa lưu. <button data-act="review">Mở lại</button> <button class="ghost" data-act="dropDraft">Bỏ bản nháp</button></p>`:''}
-  <label class="f">Tên bộ đề<input id="nm" maxlength="80" value="${esc('Bộ đề '+d.getDate()+'/'+(d.getMonth()+1))}"></label>
+  <label class="f" ${tb?'hidden':''}>Tên bộ đề<input id="nm" maxlength="80" value="${esc(tb?tb.name:'Bộ đề '+d.getDate()+'/'+(d.getMonth()+1))}"></label>
   <div class="pick"><label class="drop"><b>Chọn tệp</b><small>Word, PDF, Excel, PowerPoint, .txt, .zip… Chọn nhiều tệp một lần: trên điện thoại nhấn giữ tệp đầu tiên rồi chạm các tệp còn lại; trên máy tính giữ Ctrl (Mac: ⌘) hoặc kéo thả vào đây</small>
   <input type="file" id="fi" multiple accept=".zip,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.ods,.odt,.txt,.md,.csv,.rtf,.html,application/pdf"></label>
   <label class="drop"><b>Chọn ảnh</b><small>Nhấn giữ ảnh đầu tiên rồi chạm các ảnh còn lại để chọn nhiều ảnh một lần</small><input type="file" id="fim" multiple accept="image/*"></label></div>
@@ -610,13 +611,13 @@ async function readBank(){
   if(D&&D.qs.length)return log('Bạn đang có bản nháp chưa lưu. Mở lại để lưu, hoặc bấm “Bỏ bản nháp” trước.',1);
   const ctl=busy=new AbortController(),o={signal:ctl.signal,ocrPdf:$('ocr').checked,maxOcr:150};
   try{
-    if(!files.length){const lp=parse(pasted);if(lp.length){busy=null;D={name,qs:lp,keys:[],units:[],unitTotal:0};GT=null;return finishUnits()}}
+    if(!files.length){const lp=parse(pasted);if(lp.length){busy=null;D={name,target:upTarget,qs:lp,keys:[],units:[],unitTotal:0};GT=null;return finishUnits()}}
     await idb.clear().catch(()=>{});
     const c=await collect(files,o);if(pasted)c.text=pasted+'\n\n'+c.text;await stash(c.attach);
     const units=chunks(c.text,isApi()?9000:6000).filter(x=>x.trim().length>20).map(t=>({k:'ext',p:EXTRACT(t)}));
     for(const a of c.attach)units.push({k:'ext',p:EXTRACT_ATT(a),att:a});
     if(!units.length)throw{message:'Không đọc được nội dung nào từ các tệp đã chọn.'};
-    busy=null;D={name,qs:[],keys:[],units,unitTotal:units.length};GT=null;saveDraft();runUnits();
+    busy=null;D={name,target:upTarget,qs:[],keys:[],units,unitTotal:units.length};GT=null;saveDraft();runUnits();
   }catch(e){busy=null;log(e?.code==='cancelled'?'Đã dừng.':e?.message||'Có lỗi xảy ra.',e?.code!=='cancelled')}
 }
 async function startFill(mode){
@@ -650,7 +651,7 @@ for(const id of['gtpick','gtpickImg'])$(id).addEventListener('change',e=>{addFil
 const SRC={de:'<span class="tag gt">Đáp án theo đề</span>',gt:'<span class="tag gt">Theo giáo trình</span>',web:'<span class="tag ai">AI tra cứu</span>',ai:'<span class="tag ai">AI tự giải</span>',sua:'<span class="tag">Người gửi chọn</span>'};
 function review(){
   if(!D)return home();view='review';const qs=D.qs,g=gaps(),fromDe=qs.filter(q=>q.ans!=null&&q.src==='de').length;
-  app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ (bản nháp được giữ lại)</button><h2>${esc(D.name)}</h2>
+  app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ (bản nháp được giữ lại)</button><h2>${D.target?'Thêm câu vào: ':''}${esc(D.name)}</h2>
   ${D.units?.length?`<div class="warn">Còn ${D.units.length} phần AI chưa xử lý xong. <button class="pri" data-act="resume">Tiếp tục</button> <button class="ghost" data-act="dropUnits">Bỏ các phần này</button></div>`:''}
   <div class="stats"><div><b>${qs.length}</b><span>câu đọc được</span></div><div><b>${fromDe}</b><span>có đáp án trong đề</span></div><div><b>${g.a}</b><span>thiếu đáp án</span></div><div><b>${g.e}</b><span>thiếu giải thích</span></div></div>
   ${(g.a||g.e)&&!D.units?.length?`<div class="fill"><h3>${gapTitle(g.a,g.e)}</h3>${choiceHTML()}<div class="row"><button data-act="stop">Dừng</button></div></div>`:''}
@@ -661,14 +662,28 @@ function review(){
   :q.warn?`<div class="warn">Lưu ý của AI: ${esc(q.warn)}</div>`:''}${safeUrl(q.ref)?`<p class="meta">Nguồn: <a href="${esc(q.ref)}" target="_blank" rel="noopener">${esc(q.ref)}</a></p>`:''}
   <label class="f">Giải thích<textarea class="ex" data-exp="${i}" rows="3" placeholder="Bắt buộc">${esc(q.exp)}</textarea></label>
   <button class="ghost" data-act="rmQ" data-v="${i}">Bỏ câu này</button></div>`).join('')}
-  <div class="sticky row"><button class="pri" id="pub" data-act="publish">Lưu và chia sẻ cho mọi người</button><span class="muted" id="rd"></span></div></section>`;
+  <div class="sticky row"><button class="pri" id="pub" data-act="publish">${D.target?`Thêm ${D.qs.length} câu vào bộ đề`:'Lưu và chia sẻ cho mọi người'}</button><span class="muted" id="rd"></span></div></section>`;
   showGT();updReady();
 }
 function updReady(){const b=$('pub');if(!b)return;const left=D.qs.filter(q=>q.ans==null||!String(q.exp).trim()).length;b.disabled=!!left||!D.qs.length;$('rd').textContent=left?`Còn ${left} câu thiếu đáp án hoặc giải thích`:''}
 app.addEventListener('input',e=>{const i=e.target.dataset?.exp;if(i!=null&&D?.qs[i]){D.qs[i].exp=e.target.value;saveDraft();updReady()}});
+/* Nối câu mới vào bộ đề có sẵn: thêm phần (parts) mới, không đụng phần cũ, nên chỉ số câu cũ và tiến độ của mọi người không đổi */
+async function appendBank(b){
+  const id=D.target,bk=BANKS.find(x=>x.id===id);if(!bk)throw{message:'Không tìm thấy bộ đề, có thể đã bị xoá.'};
+  log('Đang kiểm tra câu trùng…');delete QS[id];const old=await loadQs(id);
+  const key=q=>norm(q.q)+'|'+q.opts.map(norm).sort().join('|');const have=new Set(old.map(key));
+  const fresh=[];let dup=0;for(const q of D.qs){const k=key(q);if(have.has(k)){dup++;continue}have.add(k);fresh.push(q)}
+  if(!fresh.length){b.disabled=false;return log(`Cả ${dup} câu đều đã có trong bộ đề, không có gì để thêm.`,1)}
+  const qs=plain(fresh.map(q=>({q:q.q,opts:q.opts,ans:q.ans,exp:String(q.exp).trim(),src:q.src||'de',...(q.warn?{warn:q.warn}:{}),...(safeUrl(q.ref)?{ref:q.ref}:{})}))),P=40,add=Math.ceil(qs.length/P),base=bk.parts||Math.ceil(old.length/P)||0;
+  for(let k=0;k<add;k++){log(`Đang lưu phần ${k+1}/${add}…`);await setDoc(doc(fs,'banks',id,'parts','p'+(base+k)),{k:base+k,by:me.uid,qs:qs.slice(k*P,k*P+P)})}
+  await updateDoc(doc(fs,'banks',id),{n:old.length+qs.length,parts:base+add,nAI:(bk.nAI||0)+qs.filter(q=>q.src==='ai'||q.src==='web').length,t2:Date.now()});
+  delete QS[id];D=null;saveDraft();idb.clear().catch(()=>{});home();
+  alertBox(`Đã thêm ${qs.length} câu vào “${bk.name}”${dup?`, bỏ qua ${dup} câu trùng`:''}.`);
+}
 async function publish(b){
   if(!D||busy)return;b.disabled=true;log('Đang lưu…');
   try{
+    if(D.target)return await appendBank(b);
     const id=newId('b'),qs=plain(D.qs.map(q=>({q:q.q,opts:q.opts,ans:q.ans,exp:String(q.exp).trim(),src:q.src||'de',...(q.warn?{warn:q.warn}:{}),...(safeUrl(q.ref)?{ref:q.ref}:{})}))),P=40,parts=Math.ceil(qs.length/P);
     for(let k=0;k<parts;k++){log(`Đang lưu phần ${k+1}/${parts}…`);await setDoc(doc(fs,'banks',id,'parts','p'+k),{k,by:me.uid,qs:qs.slice(k*P,k*P+P)})}
     await setDoc(doc(fs,'banks',id),{id,name:D.name,by:me.uid,byName:me.displayName||me.email,t:Date.now(),n:qs.length,nAI:qs.filter(q=>q.src==='ai'||q.src==='web').length,parts});
@@ -734,6 +749,7 @@ function card(b){
   <div class="acts"><button class="pri" data-act="setup" data-v="${esc(b.id)}|practice">Luyện tập</button><button data-act="setup" data-v="${esc(b.id)}|exam">Thi thử</button>
   ${done&&left?`<button data-act="setup" data-v="${esc(b.id)}|new">Làm tiếp ${left} câu chưa làm</button>`:''}
   <button data-act="setup" data-v="${esc(b.id)}|wrong" ${w?'':'disabled'}>Ôn câu sai (${w})</button>
+  <button class="ghost" data-act="addTo" data-v="${esc(b.id)}">+ Thêm câu</button>
   ${b.by===me.uid||owner?`<button class="ghost" data-act="del" data-v="${esc(b.id)}">Xoá</button>`:''}</div></article>`;
 }
 
@@ -820,7 +836,7 @@ async function enter(){
   app.innerHTML='<p class="muted">Đang tải…</p>';
   try{const s=await getDocs(collection(fs,'users',me.uid,'prog'));PROG={};s.docs.forEach(d=>{const v=d.data();if(v.bid)PROG[v.bid]={wrong:v.wrong||{},hist:v.hist||[],seen:typeof v.seen==='string'?v.seen:''}})}catch(e){}
   unsubBanks?.();let first=true;
-  unsubBanks=onSnapshot(collection(fs,'banks'),sn=>{BANKS=sn.docs.map(d=>d.data()).filter(b=>b.id&&b.n).sort((a,b)=>(b.t||0)-(a.t||0));
+  unsubBanks=onSnapshot(collection(fs,'banks'),sn=>{BANKS=sn.docs.map(d=>d.data()).filter(b=>b.id&&b.n).sort((a,b)=>Math.max(b.t||0,b.t2||0)-Math.max(a.t||0,a.t2||0));
     for(const k of Object.keys(QS))if(!BANKS.some(b=>b.id===k))delete QS[k];if(first||view==='home'){first=false;home()}},
     e=>{app.innerHTML=`<p class="log err">Không tải được danh sách đề: ${esc(e.message)}</p>`});
 }
@@ -841,7 +857,8 @@ const act={
     b.disabled=true;log('Đang kiểm tra…');try{const ids=await listModels(c);$('mlist').innerHTML=ids.map(x=>`<option value="${esc(x)}">`).join('');if(!$('model').value)$('model').value=pickDefault(c.prov,ids)||'';log(`Khoá hợp lệ, có ${ids.length} mô hình. Gõ vào ô Mô hình để chọn mô hình khác.`)}catch(e){log(e.message,1)}b.disabled=false},
   saveAI:()=>{const c=readAIForm();if(c.mode==='api'&&(!c.key||!c.model))return log('Cần khoá API và tên mô hình. Bấm “Kiểm tra khoá” để chọn mô hình.',1);AI=c;lsSet('tn-ai',AI);D?review():home()},
   clearKey:()=>{AI={mode:'manual'};lsSet('tn-ai',AI);aiView()},
-  home:()=>home(),upload:()=>uploadView(),review:()=>review(),readBank:()=>readBank(),
+  home:()=>home(),upload:()=>uploadView(),
+  addTo:v=>{if(D&&D.qs.length){review();return log('Bạn đang có bản nháp chưa lưu. Lưu hoặc bỏ bản nháp này trước khi thêm câu vào bộ đề.',1)}uploadView(v)},review:()=>review(),readBank:()=>readBank(),
   stop:()=>{busy?.abort()},publish:(v,b)=>publish(b),resume:()=>runUnits(),
   dropUnits:(v,b)=>arm(b,'Bấm lại để bỏ',()=>{D.units=[];saveDraft();finishUnits()}),
   dropDraft:(v,b)=>arm(b,'Bấm lại để bỏ bản nháp',()=>{D=null;saveDraft();idb.clear().catch(()=>{});uploadView()}),
@@ -887,7 +904,7 @@ const act={
   del:(v,b)=>arm(b,'Bấm lại để xoá cho mọi người',async()=>{const bk=BANKS.find(x=>x.id===v);if(!bk)return;
     try{for(let k=0;k<(bk.parts||1);k++)await deleteDoc(doc(fs,'banks',v,'parts','p'+k));await deleteDoc(doc(fs,'banks',v))}catch(e){alertBox('Không xoá được: '+e.message)}})
 };
-function alertBox(t){const p=document.createElement('p');p.className='log err';p.textContent=t;app.prepend(p);setTimeout(()=>p.remove(),5000)}
+function alertBox(t){const p=document.createElement('p');p.className=/^Không/.test(t)?'log err':'log';p.textContent=t;app.prepend(p);setTimeout(()=>p.remove(),5000)}
 const onAct=e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const f=act[b.dataset.act];if(f)f(b.dataset.v,b)};
 app.addEventListener('click',onAct);
 ask.addEventListener('click',e=>{if(e.target===ask)return askClose();onAct(e)});
