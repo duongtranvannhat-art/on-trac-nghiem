@@ -268,6 +268,24 @@ async function ocr(blobs,o,label){
     b.forEach((_,k)=>out.push(parts.length===b.length?parts[k].trim():(k?'':text)))}
   return out;
 }
+/* Đọc thẳng nội dung Word để giữ lại chữ màu, tô nền, in đậm, gạch chân (đề hay đánh dấu đáp án bằng chữ đỏ) */
+async function docxMarked(buf){
+  const Z=await zipLib(),z=await Z.loadAsync(buf),f=z.file('word/document.xml');if(!f)return'';
+  const d=new DOMParser().parseFromString(await f.async('string'),'application/xml');
+  const kids=(el,tag)=>[...el.childNodes].filter(c=>c.nodeName===tag);
+  const val=(el,tag)=>{const c=el&&kids(el,tag)[0];return c?(c.getAttribute('w:val')??c.getAttribute('w:fill')??'on'):null};
+  const runText=r=>[...r.childNodes].map(c=>c.nodeName==='w:t'?c.textContent:c.nodeName==='w:tab'?' ':c.nodeName==='w:br'?'\n':c.nodeName==='w:drawing'||c.nodeName==='w:pict'?'[hình]':'').join('');
+  const para=p=>{let out='';const items=[];
+    const walk=el=>{for(const c of el.childNodes){if(c.nodeName==='w:r')items.push(c);else if(['w:hyperlink','w:ins','w:smartTag','w:sdt','w:sdtContent','w:fldSimple'].includes(c.nodeName))walk(c)}};walk(p);
+    for(const r of items){const t=runText(r);if(!t)continue;const pr=kids(r,'w:rPr')[0];
+      const col=val(pr,'w:color'),hl=val(pr,'w:highlight'),shd=val(pr,'w:shd'),b=val(pr,'w:b'),u=val(pr,'w:u');
+      const colored=col&&!/^(auto|0{6}|000000)$/i.test(col),hi=(hl&&hl!=='none')||(shd&&!/^(auto|ffffff|none)$/i.test(shd));
+      let s2=t;if(t.trim()){if(b&&b!=='0'&&b!=='false')s2=`**${s2}**`;if(u&&u!=='none')s2=`__${s2}__`;if(colored||hi)s2=`{TÔ MÀU}${s2}{/TÔ MÀU}`}
+      out+=s2}
+    return out.replace(/\{\/TÔ MÀU\}\{TÔ MÀU\}/g,'').replace(/\*\*\*\*/g,'')};
+  const block=el=>{let o='';for(const c of el.childNodes){if(c.nodeName==='w:p')o+=para(c)+'\n';else if(c.nodeName==='w:tbl'){for(const tr of kids(c,'w:tr'))o+=kids(tr,'w:tc').map(tc=>block(tc).trim().replace(/\n+/g,' / ')).join(' | ')+'\n'}else if(c.nodeName==='w:sdt'){const sc=kids(c,'w:sdtContent')[0];if(sc)o+=block(sc)}}return o};
+  const body=d.getElementsByTagName('w:body')[0];return body?block(body).replace(/\n{3,}/g,'\n\n'):'';
+}
 function htmlToText(html){
   const d=new DOMParser().parseFromString(html,'text/html'),imgs=[];
   const walk=n=>{if(n.nodeType===3)return n.nodeValue;if(n.nodeType!==1)return'';const t=n.tagName;
@@ -329,7 +347,8 @@ async function collect(files,o){
     if(n.endsWith('.doc')){const x=docText(await f.arrayBuffer());if(x.length<100)throw{message:`${f.name}: không đọc được tệp .doc này. Bạn mở bằng Word và lưu thành .docx hoặc PDF.`};parts.push(x);continue}
     if(n.endsWith('.docx')){
       log(`Đang đọc ${f.name}…`);await loadJS(CDN+'mammoth/1.6.0/mammoth.browser.min.js');
-      const r=await window.mammoth.convertToHtml({arrayBuffer:await f.arrayBuffer()},{styleMap:['u => u']});let{text,imgs}=htmlToText(r.value);
+      const buf=await f.arrayBuffer();const r=await window.mammoth.convertToHtml({arrayBuffer:buf},{styleMap:['u => u']});let{text,imgs}=htmlToText(r.value);
+      try{const t2=await docxMarked(buf);if(t2&&t2.replace(/\s/g,'').length>text.replace(/\s|\[\[ẢNH \d+\]\]/g,'').length*0.6)text=t2+'\n'+(text.match(/\[\[ẢNH \d+\]\]/g)||[]).join('\n')}catch(e){}
       const bl=imgs.map(dataUriBlob),ok=bl.map((b,i)=>b&&b.size>3000?i:-1).filter(i=>i>=0).slice(0,60);
       if(ok.length){if(manual){if(!o.attachAll)attach.push({name:f.name,note:`tệp Word có ${ok.length} hình ảnh`,files:[f]})}else{const tx=await ocr(ok.map(i=>bl[i]),o,f.name+' (ảnh trong tệp)');ok.forEach((i,k)=>text=text.replace(`[[ẢNH ${i}]]`,()=>tx[k]||''))}}
       parts.push(text.replace(/\[\[ẢNH \d+\]\]/g,''));continue;
@@ -368,7 +387,7 @@ function chunks(text,max){
 }
 const EXT_RULES=`Quy tắc:
 - "q": nguyên văn câu hỏi, bỏ nhãn "Câu 1:" ở đầu. "opts": nguyên văn từng phương án theo thứ tự, bỏ nhãn "A." ở đầu.
-- "ans": chữ cái của đáp án đúng ("A", "B", "C"…) CHỈ KHI tài liệu cho biết: dòng "Đáp án", dấu *, [ĐÚNG], hoặc chỉ một phương án được in đậm **...**, gạch chân __...__, khoanh tròn hay tô màu. Không cho biết thì null. Tuyệt đối không tự đoán.
+- "ans": chữ cái của đáp án đúng ("A", "B", "C"…) CHỈ KHI tài liệu cho biết: dòng "Đáp án", dấu *, [ĐÚNG], hoặc chỉ một phương án được đánh dấu khác các phương án còn lại: chữ màu hoặc tô nền {TÔ MÀU}...{/TÔ MÀU}, in đậm **...**, gạch chân __...__, khoanh tròn, dấu ✓/(x). Bỏ các ký hiệu đánh dấu này khỏi nội dung phương án. Không cho biết thì null. Tuyệt đối không tự đoán.
 - "exp": lời giải thích nếu tài liệu có, không có thì null.
 - "n": số thứ tự câu trong tài liệu nếu có, không có thì null.
 - Bỏ qua câu bị cắt dở thiếu phương án.
@@ -378,7 +397,7 @@ const EXTRACT=t=>`Dưới đây là một phần của ngân hàng câu hỏi tr
 const EXTRACT_ATT=a=>`Tôi đính kèm ${a.note}${/ảnh$/.test(a.note)?'':` "${a.name}"`} của một ngân hàng câu hỏi trắc nghiệm (tiếng Việt). Đọc nội dung đính kèm và trích xuất MỌI câu hỏi trắc nghiệm có đủ phương án.\n${EXT_RULES}`;
 const FILL=(mode,ctx,items,att)=>`Bạn là giảng viên đại học chuyên ngành, cẩn thận và chính xác. Với mỗi câu hỏi trắc nghiệm tiếng Việt dưới đây:
 - Nếu "ans" là null: xác định đáp án đúng, ghi bằng chữ cái ("A", "B", "C"…).
-- Nếu "ans" đã có: GIỮ NGUYÊN; nếu bạn tin chắc nó sai thì ghi ngắn gọn lý do vào "warn".
+- Nếu "ans" đã có (đáp án theo đề): giữ nguyên "ans" đó và viết giải thích cho đáp án đó. CHỈ KHI bạn tin chắc đáp án của đề sai: ghi vào "ans" đáp án bạn cho là đúng và ghi lý do ngắn gọn vào "warn" (web sẽ hiện cả hai để người gửi chọn).
 - Viết "exp": lời giải thích tiếng Việt 2–4 câu, nêu vì sao đáp án đúng và vì sao phương án dễ nhầm là sai.
 ${mode==='gt'?`Dựa trước hết vào giáo trình${att?` (tôi đính kèm: ${att})`:''}${ctx?' và các trích đoạn bên dưới':''}. Câu nào giáo trình có nội dung để xác định đáp án thì "src":"gt"; giáo trình không đề cập thì dùng kiến thức chuyên môn và đặt "src":"ai".${ctx?`\nTrích đoạn giáo trình:\n<<<\n${ctx}\n>>>`:''}`
 :`Hãy TRA CỨU TRÊN MẠNG các nguồn uy tín (giáo trình, văn bản pháp luật, chuẩn mực, tài liệu chính thức) để kiểm chứng trước khi trả lời. Đặt "src":"web" và ghi 1 đường dẫn nguồn chính vào "ref". Nếu không tra cứu được thì dùng kiến thức chuyên môn, đặt "src":"ai" và "ref":null.`}
@@ -421,7 +440,9 @@ function applyFill(r,u){
     let i=how==='i'?raw[pos]:how==='pos'?ids[pos]:how==='one'?ids[raw[pos]-1]:how==='zero'?ids[raw[pos]]:NaN;
     if(how==='text'){const t=norm(x.q??x.question);i=ids.includes(raw[pos])?raw[pos]:t?ids.find(j=>!used.has(j)&&norm(D.qs[j]?.q)===t):NaN}
     const q=D.qs[i];if(!q||used.has(i))return;used.add(i);
-    if(q.ans==null){const a=ansIdx(x.ans??x.answer??x.dap_an,q.opts);if(a!=null){q.ans=a;q.src=['gt','web','ai'].includes(x.src)?x.src:'ai';n++}}
+    {const a=ansIdx(x.ans??x.answer??x.dap_an,q.opts);
+     if(q.ans==null){if(a!=null){q.ans=a;q.src=['gt','web','ai'].includes(x.src)?x.src:'ai';n++}}
+     else if(a!=null&&a!==q.ans){q.alt=a;q.altSrc=['gt','web','ai'].includes(x.src)?x.src:'ai'}}
     const e=x.exp??x.explanation??x.giai_thich;if(!q.exp&&typeof e==='string'&&e.trim()){q.exp=e.trim();n++}
     if(typeof x.ref==='string'&&safeUrl(x.ref))q.ref=x.ref;
     if(typeof x.warn==='string'&&x.warn.trim()&&!/^(null|không|none)$/i.test(x.warn.trim()))q.warn=x.warn.trim()});
@@ -622,7 +643,7 @@ function askClose(){ask.hidden=true;ask.innerHTML=''}
 for(const id of['gtpick','gtpickImg'])$(id).addEventListener('change',e=>{addFiles(gtFiles,e.target.files);e.target.value='';showGT()});
 
 /* ================= Xem lại đề trước khi lưu ================= */
-const SRC={de:'',gt:'<span class="tag gt">Theo giáo trình</span>',web:'<span class="tag ai">AI tra cứu</span>',ai:'<span class="tag ai">AI tự giải</span>',sua:'<span class="tag">Người gửi chọn</span>'};
+const SRC={de:'<span class="tag gt">Đáp án theo đề</span>',gt:'<span class="tag gt">Theo giáo trình</span>',web:'<span class="tag ai">AI tra cứu</span>',ai:'<span class="tag ai">AI tự giải</span>',sua:'<span class="tag">Người gửi chọn</span>'};
 function review(){
   if(!D)return home();view='review';const qs=D.qs,g=gaps(),fromDe=qs.filter(q=>q.ans!=null&&q.src==='de').length;
   app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ (bản nháp được giữ lại)</button><h2>${esc(D.name)}</h2>
@@ -632,7 +653,8 @@ function review(){
   <div class="log" id="log"></div>
   ${qs.map((q,i)=>`<div class="rq"><div class="qn">Câu ${i+1} ${SRC[q.src]||''}${q.ans==null?'<span class="tag no">Chưa có đáp án</span>':''}</div><p class="q">${esc(q.q)}</p>
   ${q.opts.map((o,k)=>`<button class="opt ${q.ans===k?'ok':''}" data-act="setAns" data-v="${i}|${k}"><b>${L[k]}</b><span>${esc(o)}</span></button>`).join('')}
-  ${q.warn?`<div class="warn">Lưu ý của AI: ${esc(q.warn)}</div>`:''}${safeUrl(q.ref)?`<p class="meta">Nguồn: <a href="${esc(q.ref)}" target="_blank" rel="noopener">${esc(q.ref)}</a></p>`:''}
+  ${q.alt!=null&&q.alt!==q.ans?`<div class="warn"><b>Đáp án trong đề là ${L[q.ans]}, nhưng AI cho rằng đúng là ${L[q.alt]}.</b>${q.warn?` Lý do: ${esc(q.warn)}`:''}<div class="row" style="margin-top:6px"><button data-act="useAlt" data-v="${i}">Đổi sang ${L[q.alt]}</button><button class="ghost" data-act="keepDe" data-v="${i}">Giữ ${L[q.ans]} theo đề</button></div></div>`
+  :q.warn?`<div class="warn">Lưu ý của AI: ${esc(q.warn)}</div>`:''}${safeUrl(q.ref)?`<p class="meta">Nguồn: <a href="${esc(q.ref)}" target="_blank" rel="noopener">${esc(q.ref)}</a></p>`:''}
   <label class="f">Giải thích<textarea class="ex" data-exp="${i}" rows="3" placeholder="Bắt buộc">${esc(q.exp)}</textarea></label>
   <button class="ghost" data-act="rmQ" data-v="${i}">Bỏ câu này</button></div>`).join('')}
   <div class="sticky row"><button class="pri" id="pub" data-act="publish">Lưu và chia sẻ cho mọi người</button><span class="muted" id="rd"></span></div></section>`;
@@ -834,7 +856,9 @@ const act={
   skipUnit:(v,b)=>arm(b,'Bấm lại để bỏ qua',()=>{D.units.shift();saveDraft();D.units.length?manualView():finishUnits()}),
   pickGT:()=>{if(!busy)$('gtpick').click()},pickGTimg:()=>{if(!busy)$('gtpickImg').click()},
   ungt:v=>{gtFiles.splice(+v,1);showGT()},useGTfiles:()=>startFill('gt'),useGT:()=>startFill('gt'),webSolve:()=>startFill('web'),askClose:()=>askClose(),
-  setAns:v=>{const[i,k]=v.split('|').map(Number),q=D.qs[i];if(q.ans!==k){q.ans=k;q.src='sua';delete q.warn;delete q.ref}saveDraft();review()},
+  useAlt:v=>{const q=D.qs[+v];if(q.alt==null)return;q.ans=q.alt;q.src=q.altSrc||'ai';delete q.alt;delete q.altSrc;saveDraft();review()},
+  keepDe:v=>{const q=D.qs[+v];delete q.alt;delete q.altSrc;delete q.warn;saveDraft();review()},
+  setAns:v=>{const[i,k]=v.split('|').map(Number),q=D.qs[i];if(q.ans!==k){q.ans=k;q.src='sua';delete q.warn;delete q.ref;delete q.alt;delete q.altSrc}saveDraft();review()},
   rmQ:(v,b)=>arm(b,'Bấm lại để bỏ',()=>{D.qs.splice(+v,1);saveDraft();review()}),
   setup:v=>{const[id,m]=v.split('|');setupView(id,m)},
   start:()=>{const s=setup,max=s.pool.length;if(!max)return;const n=Math.min(max,Math.max(1,parseInt($('n').value)||max));let list=[...s.pool];if($('sq').checked)shuffle(list);
