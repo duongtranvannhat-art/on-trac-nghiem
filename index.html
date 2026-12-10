@@ -70,6 +70,10 @@ button.ch:hover{border-color:var(--pen);background:var(--penbg)}
 .steps{padding-left:22px}.steps li{margin:14px 0}.steps li>b{display:block;margin-bottom:6px}
 .steps textarea{display:block;width:100%;font:13px/1.45 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--soft);margin-bottom:8px}
 .links{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:10px 0}
+.th{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--mut);border:1px solid var(--line);border-radius:10px;padding:4px;overflow:hidden}
+.th img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;background:var(--soft)}.th span{display:grid;place-items:center;aspect-ratio:3/4;font-size:32px;background:var(--soft);border-radius:6px}
+.th small{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .modal{position:fixed;inset:0;z-index:10;background:rgb(0 0 0/.45);display:grid;place-items:center;padding:16px}.modal[hidden]{display:none}
 .modal>div{background:var(--bg);border-radius:18px;padding:22px;max-width:640px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 20px 60px rgb(0 0 0/.3)}.modal h3{font-size:22px}
 .ulist{list-style:none;padding:0;margin:8px 0}.ulist li{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:8px 0;flex-wrap:wrap}
@@ -227,12 +231,27 @@ async function listModels(c){
 const pickDefault=(prov,ids)=>{const f=r=>ids.find(x=>r.test(x));
   if(prov==='gemini')return f(/flash(?!.*(lite|image|tts|live|audio))/)||f(/pro(?!.*(image|tts))/)||ids[0];
   if(prov==='anthropic')return f(/sonnet/)||ids[0];return ids[0]};
+/* Tìm mọi khối JSON hợp lệ trong câu trả lời (AI hay viết thêm chữ, trích dẫn [1]…) */
+function jsonCands(t){const out=[];for(let s=0;s<t.length;s++){if(t[s]!=='{'&&t[s]!=='[')continue;let d=0,str=false,es=false;
+  for(let i=s;i<t.length;i++){const ch=t[i];if(str){if(es)es=false;else if(ch==='\\')es=true;else if(ch==='"')str=false;continue}
+    if(ch==='"')str=true;else if(ch==='{'||ch==='[')d++;else if(ch==='}'||ch===']'){d--;if(!d){out.push(t.slice(s,i+1));s=i;break}}}}return out}
 function pj(t){
-  t=String(t||'').trim();const f=t.match(/```(?:json)?\s*([\s\S]*?)```/);if(f)t=f[1].trim();
-  try{return JSON.parse(t)}catch(e){}
-  const a=[t.indexOf('{'),t.indexOf('[')].filter(i=>i>=0),b=Math.max(t.lastIndexOf('}'),t.lastIndexOf(']'));
-  if(a.length&&Math.min(...a)<b)try{return JSON.parse(t.slice(Math.min(...a),b+1))}catch(e){}
-  throw{message:'Câu trả lời của AI không đúng định dạng. Bạn sao chép lại toàn bộ câu trả lời (thường nằm trong khung mã), hoặc nhờ AI "chỉ trả về JSON".'};
+  t=String(t||'').trim().replace(/^﻿/,'');
+  const tries=[...[...t.matchAll(/```(?:json|JSON)?\s*([\s\S]*?)```/g)].map(m=>m[1].trim()),t,...jsonCands(t).sort((a,b)=>b.length-a.length)];
+  for(const x of tries)for(const v of[x,x.replace(/,\s*([}\]])/g,'$1'),x.replace(/[“”]/g,'"')]){try{const r=JSON.parse(v);if(r&&typeof r==='object')return r}catch(e){}}
+  throw{message:'Không đọc được câu trả lời của AI. Bạn sao chép TOÀN BỘ câu trả lời (hoặc bấm nút sao chép trên khung mã JSON của AI) rồi dán lại. Nếu AI trả lời bằng chữ thường, nhắn thêm cho AI: "chỉ trả về JSON theo đúng mẫu".'};
+}
+/* Lấy mảng kết quả dù AI bọc trong {"items":[…]}, {"answers":[…]}… */
+const toArr=(r,key)=>Array.isArray(r)?r:Array.isArray(r?.[key])?r[key]:(Object.values(r||{}).find(Array.isArray)||[]);
+const norm=x=>String(x??'').toLowerCase().replace(/^\s*[a-h]\s*[.):]\s*/,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+/* Đáp án có thể là "B", "B. ...", 1, "1" hoặc chính nội dung phương án */
+function ansIdx(v,opts){
+  if(v==null||v==='')return null;
+  if(typeof v==='number')return Number.isInteger(v)&&v>=0&&v<opts.length?v:null;
+  const t=String(v).trim(),m=t.match(/^\(?([A-Ha-h])\)?(?:[.):\s]|$)/);
+  if(m){const i=L.indexOf(m[1].toUpperCase());return i<opts.length?i:null}
+  if(/^\d+$/.test(t)){const i=+t;return i<opts.length?i:null}
+  const n=norm(t),i=opts.findIndex(o=>norm(o)===n);return i>=0?i:null;
 }
 
 /* ================= Đọc tệp ================= */
@@ -283,11 +302,12 @@ async function unzip(list){
 /* Trả về {text, attach}: attach là tệp/ảnh cần người dùng tự đính kèm khi dùng cách sao chép–dán */
 async function collect(files,o){
   const manual=!isApi(),parts=[],attach=[];
-  const oa=async(get,name,note)=>{if(manual){attach.push({name,note});return''}return(await ocr(await get(),o,name)).join('\n')};
+  const imgs=[];
+  const oa=async(get,name,note,file)=>{if(manual){if(note==='ảnh')imgs.push(file);else attach.push({name,note,files:file?[file]:[]});return''}return(await ocr(await get(),o,name)).join('\n')};
   for(const f of await unzip(files)){
     if(o.signal.aborted)throw{code:'cancelled'};
     const n=f.name.toLowerCase(),t=f.type||'';
-    if(t.startsWith('image/')||isImgName(n)){parts.push(await oa(async()=>[f],f.name,'ảnh'));continue}
+    if(t.startsWith('image/')||isImgName(n)){parts.push(await oa(async()=>[f],f.name,'ảnh',f));continue}
     if(n.endsWith('.pdf')||t==='application/pdf'){
       log(`Đang mở ${f.name}…`);const lib=await pdfjs();
       const pdf=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;const pages=[],need=[];
@@ -297,7 +317,7 @@ async function collect(files,o){
       if(need.length){
         if(!manual&&need.length>o.maxOcr)throw{message:`${f.name} có ${need.length} trang dạng ảnh, vượt giới hạn ${o.maxOcr} trang mỗi lần. Bạn tách tệp nhỏ hơn.`};
         const tx=await oa(async()=>{const bl=[];for(const p of need){log(`${f.name}: chuẩn bị ảnh trang ${p}…`);const pg=await pdf.getPage(p),vp=pg.getViewport({scale:1.6}),c=document.createElement('canvas');
-          c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;bl.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.85)))}return bl},f.name,need.length===pdf.numPages?'toàn bộ tệp PDF':`các trang ${need.join(', ')} của tệp PDF`);
+          c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;bl.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.85)))}return bl},f.name,need.length===pdf.numPages?'toàn bộ tệp PDF':`các trang ${need.join(', ')} của tệp PDF`,f);
         if(tx)need.forEach((p,k)=>{if(!k)pages[p]=tx;else pages[p]=''});
       }
       parts.push(pages.join('\n'));continue;
@@ -310,14 +330,14 @@ async function collect(files,o){
       log(`Đang đọc ${f.name}…`);await loadJS(CDN+'mammoth/1.6.0/mammoth.browser.min.js');
       const r=await window.mammoth.convertToHtml({arrayBuffer:await f.arrayBuffer()},{styleMap:['u => u']});let{text,imgs}=htmlToText(r.value);
       const bl=imgs.map(dataUriBlob),ok=bl.map((b,i)=>b&&b.size>3000?i:-1).filter(i=>i>=0).slice(0,60);
-      if(ok.length){if(manual)attach.push({name:f.name,note:`${ok.length} hình ảnh nằm trong tệp`});else{const tx=await ocr(ok.map(i=>bl[i]),o,f.name+' (ảnh trong tệp)');ok.forEach((i,k)=>text=text.replace(`[[ẢNH ${i}]]`,()=>tx[k]||''))}}
+      if(ok.length){if(manual)attach.push({name:f.name,note:`tệp Word có ${ok.length} hình ảnh`,files:[f]});else{const tx=await ocr(ok.map(i=>bl[i]),o,f.name+' (ảnh trong tệp)');ok.forEach((i,k)=>text=text.replace(`[[ẢNH ${i}]]`,()=>tx[k]||''))}}
       parts.push(text.replace(/\[\[ẢNH \d+\]\]/g,''));continue;
     }
     if(/\.(pptx|ppsx|potx)$/.test(n)){
       log(`Đang đọc ${f.name}…`);const Z=await zipLib(),z=await Z.loadAsync(await f.arrayBuffer());
       const sl=Object.keys(z.files).filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));
       let out='';for(let i=0;i<sl.length;i++)out+=`\n--- Trang chiếu ${i+1} ---\n`+xmlText(await z.file(sl[i]).async('string'),'a:p','a:t')+'\n';
-      if(out.replace(/[\s\-\d]|Trang chiếu/g,'').length<40*Math.max(1,sl.length))out+='\n'+await oa(async()=>{const bl=[];for(const k of Object.keys(z.files).filter(k=>/^ppt\/media\/.+\.(png|jpe?g|gif|webp)$/i.test(k)).slice(0,60)){const b=await z.file(k).async('blob');if(b.size>3000)bl.push(new Blob([b],{type:/png$/i.test(k)?'image/png':'image/jpeg'}))}return bl},f.name,'các hình trong trang chiếu');
+      if(out.replace(/[\s\-\d]|Trang chiếu/g,'').length<40*Math.max(1,sl.length))out+='\n'+await oa(async()=>{const bl=[];for(const k of Object.keys(z.files).filter(k=>/^ppt\/media\/.+\.(png|jpe?g|gif|webp)$/i.test(k)).slice(0,60)){const b=await z.file(k).async('blob');if(b.size>3000)bl.push(new Blob([b],{type:/png$/i.test(k)?'image/png':'image/jpeg'}))}return bl},f.name,'tệp PowerPoint có hình ảnh',f);
       parts.push(out);continue;
     }
     if(/\.(odt|odp)$/.test(n)){const Z=await zipLib(),z=await Z.loadAsync(await f.arrayBuffer()),x=await z.file('content.xml').async('string');parts.push(xmlText(x,'text:p','text:span')||new DOMParser().parseFromString(x,'application/xml').documentElement.textContent);continue}
@@ -325,10 +345,17 @@ async function collect(files,o){
       parts.push(wb.SheetNames.map(s=>`--- Trang tính ${s} ---\n`+window.XLSX.utils.sheet_to_csv(wb.Sheets[s],{FS:' | ',blankrows:false})).join('\n\n'));continue}
     const raw=await f.text().catch(()=>''),good=(raw.match(/[\p{L}\p{N}\s\p{P}]/gu)||[]).length;
     if(raw.length>50&&good/raw.length>.95){parts.push(raw);continue}
-    if(manual){attach.push({name:f.name,note:'tệp'});continue}
+    if(manual){attach.push({name:f.name,note:'tệp',files:[f]});continue}
     throw{message:`${f.name}: chưa đọc được loại tệp này. Bạn lưu lại thành Word, PDF hoặc chụp ảnh rồi gửi.`};
   }
+  for(let i=0;i<imgs.length;i+=10){const g=imgs.slice(i,i+10);attach.push({name:g.map(f=>f.name).join(', '),note:`${g.length} ảnh`,files:g})}
   return{text:parts.join('\n\n'),attach};
+}
+/* Kho tệp tạm trên máy (IndexedDB) để giữ ảnh/tệp cần đính kèm cho AI, kể cả khi tải lại trang */
+const idb=(()=>{let p;const open=()=>p??=new Promise((r,j)=>{const q=indexedDB.open('tn-files',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
+  const tx=async(mode,fn)=>{const d=await open();return new Promise((r,j)=>{const t=d.transaction('f',mode),q=fn(t.objectStore('f'));t.oncomplete=()=>r(q?.result);t.onerror=()=>j(t.error)})};
+  return{put:(k,v)=>tx('readwrite',st=>st.put(v,k)),get:k=>tx('readonly',st=>st.get(k)),clear:()=>tx('readwrite',st=>st.clear())}})();
+async function stash(attach){for(const a of attach){const fl=a.files||[];delete a.files;a.keys=[];for(const f of fl){const k=newId('f');try{await idb.put(k,f);a.keys.push(k)}catch(e){}}}
 }
 
 /* ================= Lời nhắn gửi AI ================= */
@@ -340,23 +367,24 @@ function chunks(text,max){
 }
 const EXT_RULES=`Quy tắc:
 - "q": nguyên văn câu hỏi, bỏ nhãn "Câu 1:" ở đầu. "opts": nguyên văn từng phương án theo thứ tự, bỏ nhãn "A." ở đầu.
-- "ans": chỉ số (0 là phương án đầu) của đáp án đúng CHỈ KHI tài liệu cho biết: dòng "Đáp án", dấu *, [ĐÚNG], hoặc chỉ một phương án được in đậm **...**, gạch chân __...__, khoanh tròn hay tô màu. Không cho biết thì null. Tuyệt đối không tự đoán.
+- "ans": chữ cái của đáp án đúng ("A", "B", "C"…) CHỈ KHI tài liệu cho biết: dòng "Đáp án", dấu *, [ĐÚNG], hoặc chỉ một phương án được in đậm **...**, gạch chân __...__, khoanh tròn hay tô màu. Không cho biết thì null. Tuyệt đối không tự đoán.
 - "exp": lời giải thích nếu tài liệu có, không có thì null.
 - "n": số thứ tự câu trong tài liệu nếu có, không có thì null.
 - Bỏ qua câu bị cắt dở thiếu phương án.
 - Nếu có bảng đáp án dạng "1A 2C 3B" thì đưa vào "key".
-Chỉ trả về đúng một khối JSON, không viết gì thêm: {"qs":[{"n":1,"q":"...","opts":["...","..."],"ans":null,"exp":null}],"key":[{"n":1,"ans":"A"}]}`;
+Chỉ trả về đúng một khối JSON, không viết gì thêm: {"qs":[{"n":1,"q":"...","opts":["...","..."],"ans":"B","exp":null}],"key":[{"n":1,"ans":"A"}]}`;
 const EXTRACT=t=>`Dưới đây là một phần của ngân hàng câu hỏi trắc nghiệm (tiếng Việt). Trích xuất MỌI câu hỏi trắc nghiệm có đủ phương án.\n${EXT_RULES}\nVăn bản:\n<<<\n${t}\n>>>`;
-const EXTRACT_ATT=a=>`Tôi đính kèm ${a.note} "${a.name}" của một ngân hàng câu hỏi trắc nghiệm (tiếng Việt). Đọc nội dung đính kèm và trích xuất MỌI câu hỏi trắc nghiệm có đủ phương án.\n${EXT_RULES}`;
+const EXTRACT_ATT=a=>`Tôi đính kèm ${a.note}${/ảnh$/.test(a.note)?'':` "${a.name}"`} của một ngân hàng câu hỏi trắc nghiệm (tiếng Việt). Đọc nội dung đính kèm và trích xuất MỌI câu hỏi trắc nghiệm có đủ phương án.\n${EXT_RULES}`;
 const FILL=(mode,ctx,items,att)=>`Bạn là giảng viên đại học chuyên ngành, cẩn thận và chính xác. Với mỗi câu hỏi trắc nghiệm tiếng Việt dưới đây:
-- Nếu "ans" là null: xác định đáp án đúng.
+- Nếu "ans" là null: xác định đáp án đúng, ghi bằng chữ cái ("A", "B", "C"…).
 - Nếu "ans" đã có: GIỮ NGUYÊN; nếu bạn tin chắc nó sai thì ghi ngắn gọn lý do vào "warn".
 - Viết "exp": lời giải thích tiếng Việt 2–4 câu, nêu vì sao đáp án đúng và vì sao phương án dễ nhầm là sai.
 ${mode==='gt'?`Dựa trước hết vào giáo trình${att?` (tôi đính kèm: ${att})`:''}${ctx?' và các trích đoạn bên dưới':''}. Câu nào giáo trình có nội dung để xác định đáp án thì "src":"gt"; giáo trình không đề cập thì dùng kiến thức chuyên môn và đặt "src":"ai".${ctx?`\nTrích đoạn giáo trình:\n<<<\n${ctx}\n>>>`:''}`
 :`Hãy TRA CỨU TRÊN MẠNG các nguồn uy tín (giáo trình, văn bản pháp luật, chuẩn mực, tài liệu chính thức) để kiểm chứng trước khi trả lời. Đặt "src":"web" và ghi 1 đường dẫn nguồn chính vào "ref". Nếu không tra cứu được thì dùng kiến thức chuyên môn, đặt "src":"ai" và "ref":null.`}
-Chỉ trả về đúng một khối JSON array, không viết gì thêm: [{"i":0,"ans":1,"exp":"...","src":"${mode==='gt'?'gt':'web'}","ref":null,"warn":null}]
+Giữ nguyên số "i" của từng câu như trong danh sách bên dưới, trả lời đủ mọi câu.
+Chỉ trả về đúng một khối JSON array, không viết gì thêm: [{"i":0,"ans":"B","exp":"...","src":"${mode==='gt'?'gt':'web'}","ref":null,"warn":null}]
 Câu hỏi:
-${JSON.stringify(items.map(x=>({i:x.i,q:x.q,opts:x.opts.map((o,k)=>L[k]+'. '+o),ans:x.ans})))}`;
+${JSON.stringify(items.map(x=>({i:x.i,q:x.q,opts:x.opts.map((o,k)=>L[k]+'. '+o),ans:x.ans==null?null:L[x.ans]})))}`;
 
 /* ================= Giáo trình: tìm đoạn liên quan ================= */
 const toks=s=>{const w=s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[],b=new Set();for(let i=0;i<w.length-1;i++)b.add(w[i]+' '+w[i+1]);return b};
@@ -370,22 +398,32 @@ function excerpts(items,max){
 
 /* ================= Hàng đợi việc cho AI (tự động hoặc sao chép–dán) ================= */
 function addExtract(r){
-  let n=0;
-  for(const q of(Array.isArray(r?.qs)?r.qs:Array.isArray(r)?r:[])){
-    if(typeof q?.q!=='string'||!Array.isArray(q.opts))continue;const opts=q.opts.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()).slice(0,8);if(opts.length<2)continue;
-    D.qs.push({n:Number.isInteger(q.n)?q.n:null,q:q.q.trim(),opts,ans:Number.isInteger(q.ans)&&q.ans>=0&&q.ans<opts.length?q.ans:null,exp:typeof q.exp==='string'?q.exp.trim():'',src:'de'});n++}
-  for(const k of(Array.isArray(r?.key)?r.key:[]))if(Number.isInteger(k?.n)&&typeof k.ans==='string')D.keys.push(k);
+  let n=0;const list=Array.isArray(r)?r:Array.isArray(r?.qs)?r.qs:toArr(r,'questions');
+  for(const x of list){
+    const qt=x?.q??x?.question??x?.cau_hoi;let raw=x?.opts??x?.options??x?.choices??x?.phuong_an;
+    if(raw&&!Array.isArray(raw)&&typeof raw==='object')raw=Object.values(raw);
+    if(typeof qt!=='string'||!Array.isArray(raw))continue;
+    const opts=raw.map(o=>typeof o==='string'?o:o?.text??'').map(o=>String(o).trim().replace(/^[A-Ha-h]\s*[.):]\s+/,'')).filter(Boolean).slice(0,8);if(opts.length<2)continue;
+    const e=x.exp??x.explanation??x.giai_thich;const num=parseInt(x.n??x.number,10);
+    D.qs.push({n:Number.isFinite(num)?num:null,q:qt.trim().replace(/^(câu|cau)\s*\d+\s*[:.)\-]?\s*/iu,''),opts,ans:ansIdx(x.ans??x.answer??x.dap_an,opts),exp:typeof e==='string'?e.trim():'',src:'de'});n++}
+  for(const k of toArr(r?.key??[],'key')){const num=parseInt(k?.n,10);if(Number.isFinite(num)&&k.ans!=null)D.keys.push({n:num,ans:String(k.ans)})}
   return n;
 }
 function applyKeys(){const byN={};D.qs.forEach(q=>{if(q.n!=null)byN[q.n]=q});
-  for(const k of D.keys||[]){const q=byN[k.n],a=L.indexOf(k.ans.trim().toUpperCase());if(q&&q.ans==null&&a>=0&&a<q.opts.length)q.ans=a}D.keys=[]}
+  for(const k of D.keys||[]){const q=byN[k.n];if(!q||q.ans!=null)continue;const a=ansIdx(k.ans,q.opts);if(a!=null)q.ans=a}D.keys=[]}
 function applyFill(r,u){
-  let n=0;
-  for(const x of(Array.isArray(r)?r:Array.isArray(r?.items)?r.items:[])){const q=D.qs[x?.i];if(!q||!u.ids.includes(x.i))continue;
-    if(q.ans==null&&Number.isInteger(x.ans)&&x.ans>=0&&x.ans<q.opts.length){q.ans=x.ans;q.src=['gt','web','ai'].includes(x.src)?x.src:'ai';n++}
-    if(!q.exp&&typeof x.exp==='string'&&x.exp.trim()){q.exp=x.exp.trim();n++}
+  let n=0;const arr=toArr(r,'items').filter(x=>x&&typeof x==='object'),ids=u.ids,used=new Set();
+  const raw=arr.map(x=>parseInt(x.i??x.id??x.index??x.stt,10)),uniq=new Set(raw).size===raw.length;
+  /* Cách AI đánh số: giữ đúng số i; theo thứ tự; hoặc tự đánh lại 1, 2, 3… */
+  const how=uniq&&raw.every(i=>ids.includes(i))?'i':arr.length===ids.length?'pos':uniq&&raw.every(i=>i>=1&&i<=ids.length)?'one':uniq&&raw.every(i=>i>=0&&i<ids.length)?'zero':'text';
+  arr.forEach((x,pos)=>{
+    let i=how==='i'?raw[pos]:how==='pos'?ids[pos]:how==='one'?ids[raw[pos]-1]:how==='zero'?ids[raw[pos]]:NaN;
+    if(how==='text'){const t=norm(x.q??x.question);i=ids.includes(raw[pos])?raw[pos]:t?ids.find(j=>!used.has(j)&&norm(D.qs[j]?.q)===t):NaN}
+    const q=D.qs[i];if(!q||used.has(i))return;used.add(i);
+    if(q.ans==null){const a=ansIdx(x.ans??x.answer??x.dap_an,q.opts);if(a!=null){q.ans=a;q.src=['gt','web','ai'].includes(x.src)?x.src:'ai';n++}}
+    const e=x.exp??x.explanation??x.giai_thich;if(!q.exp&&typeof e==='string'&&e.trim()){q.exp=e.trim();n++}
     if(typeof x.ref==='string'&&safeUrl(x.ref))q.ref=x.ref;
-    if(typeof x.warn==='string'&&x.warn.trim())q.warn=x.warn.trim()}
+    if(typeof x.warn==='string'&&x.warn.trim()&&!/^(null|không|none)$/i.test(x.warn.trim()))q.warn=x.warn.trim()});
   return n;
 }
 function applyUnit(u,r){return u.k==='ext'?addExtract(r):applyFill(r,u)}
@@ -415,11 +453,26 @@ function manualView(){
   <ol class="steps">
   <li><b>Sao chép yêu cầu</b><textarea id="mp" readonly rows="5">${esc(u.p)}</textarea><button class="pri" data-act="copyP">Sao chép yêu cầu</button></li>
   <li><b>Mở AI bạn dùng, dán yêu cầu vào${u.att?' và đính kèm tệp':''}</b>
-  ${u.att?`<div class="warn">Nhớ đính kèm ${esc(u.att.note)}: <b>${esc(u.att.name)}</b> vào khung chat của AI.</div>`:''}
+  ${u.att?`<div class="warn">Nhớ đính kèm ${esc(u.att.note)}${u.att.keys?.length?' dưới đây':`: <b>${esc(u.att.name)}</b>`} vào khung chat của AI, cùng với yêu cầu.</div>
+  ${u.att.keys?.length?`<div class="thumbs" id="thumbs"></div><div class="row" style="margin-top:8px"><button class="pri" data-act="shareAtt" id="shareBtn" hidden>Gửi ${u.att.keys.length} tệp này sang ứng dụng AI</button></div><p class="meta" id="shareHint"></p>`:''}`:''}
   <div class="links">${CHATS.map(([n,h])=>`<a class="btn" href="${h}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>${u.web?'<small class="muted">Nếu AI có nút tìm kiếm trên mạng (Search, Tìm kiếm), hãy bật lên.</small>':''}</li>
   <li><b>Sao chép toàn bộ câu trả lời của AI, dán vào đây</b><textarea id="ma" rows="6" class="ex" placeholder="Dán câu trả lời của AI…"></textarea>
   <div class="row"><button class="pri" data-act="applyManual">Xác nhận phần này</button><button data-act="skipUnit">Bỏ qua phần này</button></div></li></ol>
   <div class="log" id="log"></div></section>`;
+  if(u.att?.keys?.length)showAtt(u);
+}
+let attFiles=[],attUrls=[];
+async function showAtt(u){
+  attUrls.forEach(x=>URL.revokeObjectURL(x));attUrls=[];
+  attFiles=(await Promise.all(u.att.keys.map(k=>idb.get(k).catch(()=>null)))).filter(Boolean);
+  const box=$('thumbs');if(!box||view!=='manual')return;
+  if(!attFiles.length){box.innerHTML=`<p class="meta">Không tìm thấy tệp trên máy này (có thể đã xoá dữ liệu trình duyệt). Tệp cần đính kèm: ${esc(u.att.name)}</p>`;return}
+  box.innerHTML=attFiles.map((f,i)=>{const url=URL.createObjectURL(f);attUrls.push(url);
+    return`<a class="th" href="${url}" download="${esc(f.name)}" title="${esc(f.name)}">${/^image\//.test(f.type)?`<img src="${url}" alt="">`:'<span>📄</span>'}<small>${i+1}. ${esc(f.name)}</small></a>`}).join('');
+  const can=!!navigator.canShare&&(()=>{try{return navigator.canShare({files:attFiles})}catch(e){return false}})();
+  $('shareBtn').hidden=!can;
+  $('shareHint').textContent=can?'Bấm nút trên rồi chọn ChatGPT, Gemini, Claude… trong danh sách chia sẻ. Yêu cầu đã được sao chép sẵn: nếu ô chat chưa có chữ thì dán vào.'
+    :'Trên máy tính: kéo các ảnh trên thả thẳng vào khung chat của AI, hoặc bấm vào từng ảnh để tải về rồi đính kèm.';
 }
 
 /* ================= Gửi đề ================= */
@@ -454,7 +507,8 @@ async function readBank(){
   const ctl=busy=new AbortController(),o={signal:ctl.signal,ocrPdf:$('ocr').checked,maxOcr:150};
   try{
     if(!files.length){const lp=parse(pasted);if(lp.length){busy=null;D={name,qs:lp,keys:[],units:[],unitTotal:0};GT=null;return finishUnits()}}
-    const c=await collect(files,o);if(pasted)c.text=pasted+'\n\n'+c.text;
+    await idb.clear().catch(()=>{});
+    const c=await collect(files,o);if(pasted)c.text=pasted+'\n\n'+c.text;await stash(c.attach);
     const units=chunks(c.text,isApi()?9000:6000).filter(x=>x.trim().length>20).map(t=>({k:'ext',p:EXTRACT(t)}));
     for(const a of c.attach)units.push({k:'ext',p:EXTRACT_ATT(a),att:a});
     if(!units.length)throw{message:'Không đọc được nội dung nào từ các tệp đã chọn.'};
@@ -465,13 +519,13 @@ async function startFill(mode){
   if(busy||!D)return;askClose();
   if(mode==='gt'){
     if(gtFiles.length){const ctl=busy=new AbortController();if(view!=='review')review();
-      try{const c=await collect(gtFiles,{signal:ctl.signal,maxOcr:300});GT=buildGT(c.text);GT.attach=c.attach;GT.names=gtFiles.map(f=>f.name).join(', ');gtFiles=[];busy=null}
+      try{const c=await collect(gtFiles,{signal:ctl.signal,maxOcr:300});await stash(c.attach);GT=buildGT(c.text);GT.attach=c.attach;GT.names=gtFiles.map(f=>f.name).join(', ');gtFiles=[];busy=null}
       catch(e){busy=null;return log(e?.code==='cancelled'?'Đã dừng.':e?.message||'Không đọc được giáo trình.',1)}}
     if(!GT)return log('Bạn chọn tệp giáo trình trước đã.',1);
   }
   const tg=D.qs.map((q,i)=>({...q,i})).filter(q=>q.ans==null||!q.exp),B=isApi()?6:12,units=[];
   const att=mode==='gt'&&GT.attach?.length?GT.attach.map(a=>a.name).join(', '):'';
-  for(let k=0;k<tg.length;k+=B){const b=tg.slice(k,k+B);units.push({k:'fill',mode,web:mode==='web',ids:b.map(x=>x.i),p:FILL(mode,mode==='gt'?excerpts(b,isApi()?10:6):'',b,att),att:att?{name:att,note:'giáo trình'}:null})}
+  for(let k=0;k<tg.length;k+=B){const b=tg.slice(k,k+B);units.push({k:'fill',mode,web:mode==='web',ids:b.map(x=>x.i),p:FILL(mode,mode==='gt'?excerpts(b,isApi()?10:6):'',b,att),att:att?{name:att,note:'giáo trình',keys:GT.attach.flatMap(a=>a.keys||[])}:null})}
   D.units=units;D.unitTotal=units.length;saveDraft();
   if(!units.length)return review();runUnits();
 }
@@ -513,7 +567,7 @@ async function publish(b){
     const id=newId('b'),qs=plain(D.qs.map(q=>({q:q.q,opts:q.opts,ans:q.ans,exp:String(q.exp).trim(),src:q.src||'de',...(q.warn?{warn:q.warn}:{}),...(safeUrl(q.ref)?{ref:q.ref}:{})}))),P=40,parts=Math.ceil(qs.length/P);
     for(let k=0;k<parts;k++){log(`Đang lưu phần ${k+1}/${parts}…`);await setDoc(doc(fs,'banks',id,'parts','p'+k),{k,by:me.uid,qs:qs.slice(k*P,k*P+P)})}
     await setDoc(doc(fs,'banks',id),{id,name:D.name,by:me.uid,byName:me.displayName||me.email,t:Date.now(),n:qs.length,nAI:qs.filter(q=>q.src==='ai'||q.src==='web').length,parts});
-    QS[id]=qs;D=null;saveDraft();home();
+    QS[id]=qs;D=null;saveDraft();idb.clear().catch(()=>{});home();
   }catch(e){b.disabled=false;log('Chưa lưu được: '+(e?.message||'bạn thử lại.'),1)}
 }
 
@@ -675,10 +729,12 @@ const act={
   home:()=>home(),upload:()=>uploadView(),review:()=>review(),readBank:()=>readBank(),
   stop:()=>{busy?.abort()},publish:(v,b)=>publish(b),resume:()=>runUnits(),
   dropUnits:(v,b)=>arm(b,'Bấm lại để bỏ',()=>{D.units=[];saveDraft();finishUnits()}),
-  dropDraft:(v,b)=>arm(b,'Bấm lại để bỏ bản nháp',()=>{D=null;saveDraft();uploadView()}),
+  dropDraft:(v,b)=>arm(b,'Bấm lại để bỏ bản nháp',()=>{D=null;saveDraft();idb.clear().catch(()=>{});uploadView()}),
   copyP:(v,b)=>copyText(D.units[0].p,b),
+  shareAtt:async(v,b)=>{const p=D.units[0].p;try{await navigator.clipboard.writeText(p)}catch(e){}
+    try{await navigator.share({files:attFiles,text:p})}catch(e){if(e?.name!=='AbortError')try{await navigator.share({files:attFiles})}catch(_){log('Điện thoại không gửi được tệp qua chia sẻ. Bạn mở AI và đính kèm các ảnh trên từ thư viện.',1)}}},
   applyManual:()=>{const t=$('ma').value.trim();if(!t)return log('Bạn dán câu trả lời của AI vào ô trước đã.',1);
-    try{const u=D.units[0],n=applyUnit(u,pj(t));if(!n)return log(u.k==='ext'?'Không thấy câu hỏi nào trong câu trả lời. Bạn kiểm tra đã dán đủ chưa.':'Câu trả lời không khớp với các câu của phần này. Bạn kiểm tra đã dán đúng chưa.',1);
+    try{const u=D.units[0],n=applyUnit(u,pj(t));if(!n)return log(u.k==='ext'?'Không thấy câu hỏi nào trong câu trả lời. Bạn kiểm tra đã dán đủ chưa.':`Đọc được câu trả lời nhưng không khớp câu nào trong ${D.units[0].ids.length} câu của phần này. Có thể bạn dán nhầm câu trả lời của phần khác, hoặc AI chưa trả lời đủ. Bạn kiểm tra lại, hoặc nhắn AI: "trả lời đủ ${D.units[0].ids.length} câu, giữ nguyên số i".`,1);
       D.units.shift();saveDraft();D.units.length?manualView():finishUnits()}catch(e){log(e.message,1)}},
   skipUnit:(v,b)=>arm(b,'Bấm lại để bỏ qua',()=>{D.units.shift();saveDraft();D.units.length?manualView():finishUnits()}),
   pickGT:()=>{if(!busy)$('gtpick').click()},pickGTimg:()=>{if(!busy)$('gtpickImg').click()},
