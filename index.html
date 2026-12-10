@@ -749,8 +749,35 @@ function card(b){
   <div class="acts"><button class="pri" data-act="setup" data-v="${esc(b.id)}|practice">Luyện tập</button><button data-act="setup" data-v="${esc(b.id)}|exam">Thi thử</button>
   ${done&&left?`<button data-act="setup" data-v="${esc(b.id)}|new">Làm tiếp ${left} câu chưa làm</button>`:''}
   <button data-act="setup" data-v="${esc(b.id)}|wrong" ${w?'':'disabled'}>Ôn câu sai (${w})</button>
+  <button class="ghost" data-act="view" data-v="${esc(b.id)}|all">Xem đề</button>
   <button class="ghost" data-act="addTo" data-v="${esc(b.id)}">+ Thêm câu</button>
   ${b.by===me.uid||owner?`<button class="ghost" data-act="del" data-v="${esc(b.id)}">Xoá</button>`:''}</div></article>`;
+}
+
+/* ================= Xem đề: toàn bộ câu, đáp án, giải thích, nguồn ================= */
+let vw={id:null,f:'all',q:''};
+async function viewBank(id,f){
+  const b=BANKS.find(x=>x.id===id);if(!b)return home();
+  if(!QS[id]){app.innerHTML='<p class="muted">Đang tải câu hỏi…</p>';try{await loadQs(id)}catch(e){app.innerHTML='<p class="log err">Không tải được bộ đề.</p><button data-act="home">← Trang chủ</button>';return}}
+  view='viewBank';vw={id,f:f||'all',q:''};
+  const qs=QS[id],c={all:qs.length,ai:qs.filter(ansAI).length,de:qs.filter(q=>!ansAI(q)).length,exp:qs.filter(q=>!ansAI(q)&&q.expSrc&&q.expSrc!=='de').length,warn:qs.filter(q=>q.warn).length};
+  const chip=(k,t)=>`<button class="${vw.f===k?'pri':''}" data-act="vwf" data-v="${k}">${t} (${c[k]})</button>`;
+  app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${esc(b.name)}</h2>
+  <p class="muted">${qs.length} câu. Số thứ tự là số câu trong đề. Nhãn cho biết đáp án lấy từ đâu.</p>
+  <div class="row" style="margin-top:10px">${chip('all','Tất cả')}${chip('ai','Đáp án AI giải')}${chip('de','Đáp án theo đề')}${c.exp?chip('exp','Giải thích do AI viết'):''}${c.warn?chip('warn','AI nghi đáp án đề sai'):''}</div>
+  <label class="f">Tìm trong đề<input id="vwq" type="search" placeholder="Gõ từ khoá trong câu hỏi hoặc phương án…"></label>
+  <p class="meta" id="vwn"></p><div id="vwl"></div></section>`;
+  $('vwq').addEventListener('input',e=>{vw.q=e.target.value;renderView()});renderView();
+}
+function renderView(){
+  const qs=QS[vw.id],t=norm(vw.q);
+  const ok=q=>(vw.f==='all'||(vw.f==='ai'&&ansAI(q))||(vw.f==='de'&&!ansAI(q))||(vw.f==='exp'&&!ansAI(q)&&q.expSrc&&q.expSrc!=='de')||(vw.f==='warn'&&q.warn))&&(!t||norm(q.q+' '+q.opts.join(' ')).includes(t));
+  const list=qs.map((q,i)=>[q,i]).filter(([q])=>ok(q));
+  $('vwn').textContent=`Đang hiện ${list.length} câu`;
+  $('vwl').innerHTML=list.slice(0,400).map(([q,i])=>`<div class="rq"><div class="qn">Câu ${i+1} ${qTag(q)}</div><p class="q">${esc(q.q)}</p>
+    ${q.opts.map((o,k)=>`<div class="opt ${q.ans===k?'ok':''}" style="cursor:default"><b>${L[k]}</b><span>${esc(o)}</span></div>`).join('')}
+    <p style="margin:6px 0 0;font-size:15px"><b>Giải thích:</b> ${esc(q.exp)}</p>${q.warn?`<div class="warn">AI lưu ý: ${esc(q.warn)}</div>`:''}${safeUrl(q.ref)?`<p class="meta">Nguồn: <a href="${esc(q.ref)}" target="_blank" rel="noopener">${esc(q.ref)}</a></p>`:''}</div>`).join('')
+    +(list.length>400?`<p class="meta">Chỉ hiện 400 câu đầu. Gõ từ khoá để lọc bớt.</p>`:'')||'<p class="muted">Không có câu nào khớp.</p>';
 }
 
 /* ================= Làm bài ================= */
@@ -767,7 +794,7 @@ async function setupView(id,mode){
   app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${MODES[mode][0]}</h2>
   <p class="muted">${esc(b.name)} · ${pool.length} câu. ${MODES[mode][1]}</p>
   ${aiL.length||expAI?`<div class="warn"><b>${aiL.length} / ${pool.length} câu có đáp án do AI giải</b>${aiL.length?` (${[[cnt('gt'),'theo giáo trình'],[cnt('web'),'AI tra cứu trên mạng'],[cnt('ai'),'AI tự giải']].filter(x=>x[0]).map(x=>x[0]+' '+x[1]).join(', ')})`:''}${expAI?`; ${expAI} câu đáp án theo đề nhưng giải thích do AI viết`:''}. Các câu này có nhãn riêng khi làm bài, nên đối chiếu với giáo trình.
-  ${aiL.length?`<details style="margin-top:6px"><summary style="cursor:pointer;font-weight:600">Xem danh sách câu AI giải</summary><ol style="margin:6px 0 0;padding-left:20px">${aiL.map(i=>`<li value="${i+1}">${esc(QQ[i].q.length>110?QQ[i].q.slice(0,110)+'…':QQ[i].q)} <small>(${esc((SRC_Q[QQ[i].src]||[])[1]||'')})</small></li>`).join('')}</ol></details>`:''}</div>
+  ${aiL.length?`<details style="margin-top:6px"><summary style="cursor:pointer;font-weight:600">Xem nhanh danh sách câu AI giải</summary><button class="ghost" data-act="view" data-v="${esc(id)}|ai" style="min-height:0;padding:4px 0;color:var(--pen)">Mở trang xem đầy đủ các câu AI giải (có đáp án, giải thích) →</button><ol style="margin:6px 0 0;padding-left:20px">${aiL.map(i=>`<li value="${i+1}">${esc(QQ[i].q.length>110?QQ[i].q.slice(0,110)+'…':QQ[i].q)} <small>(${esc((SRC_Q[QQ[i].src]||[])[1]||'')})</small></li>`).join('')}</ol></details>`:''}</div>
   ${aiL.length<pool.length&&aiL.length?`<label class="ck"><input type="checkbox" id="na"><span>Bỏ qua các câu AI giải<small>Chỉ làm ${pool.length-aiL.length} câu có đáp án theo đề hoặc do người gửi chọn.</small></span></label>`:''}`
   :`<p class="note">Không có câu nào do AI giải: tất cả ${pool.length} câu có đáp án theo đề hoặc do người gửi chọn.</p>`}
   <label class="f">Số câu<input id="n" type="number" inputmode="numeric" min="1" max="${pool.length}" value="${n}"></label>
@@ -901,6 +928,7 @@ const act={
   setAns:v=>{const[i,k]=v.split('|').map(Number),q=D.qs[i];if(q.ans!==k){q.ans=k;q.src='sua';delete q.warn;delete q.ref;delete q.alt;delete q.altSrc}saveDraft();review()},
   rmQ:(v,b)=>arm(b,'Bấm lại để bỏ',()=>{D.qs.splice(+v,1);saveDraft();review()}),
   setup:v=>{const[id,m]=v.split('|');setupView(id,m)},
+  view:v=>{const[id,f]=v.split('|');viewBank(id,f)},vwf:v=>{vw.f=v;viewBank(vw.id,v)},
   start:()=>{const s=setup,max=s.pool.length;if(!max)return;let n=Math.min(max,Math.max(1,parseInt($('n').value)||max));let list=[...s.pool];if($('sq').checked)shuffle(list);
     if($('na')?.checked)list=list.filter(i=>!ansAI(QS[s.id][i]));if(!list.length)return;
     if($('pu')?.checked){const p=prog(s.id);list=[...list.filter(i=>!isSeen(p,i)),...list.filter(i=>isSeen(p,i))]}
