@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ôn trắc nghiệm</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f141d);--ink:light-dark(#161a22,#e8ebf1);--mut:light-dark(#5b6372,#9aa3b4);--line:light-dark(#dce0e8,#2a3242);--soft:light-dark(#f3f5f9,#171e2b);--pen:light-dark(#1f45b5,#86a6ff);--penbg:light-dark(#e8eefc,#1b2a52);--red:light-dark(#cf1f2e,#ff7480);--redbg:light-dark(#fdecee,#3a1a20);--ok:light-dark(#0d7a4a,#55d497);--okbg:light-dark(#e6f5ee,#123326);--amb:light-dark(#8a5a00,#f2c063);--ambbg:light-dark(#fdf3df,#33280f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.15;margin:0;text-wrap:balance}
+a{color:var(--pen)}
+button,input,textarea,select{font:inherit;color:inherit}
+button,.btn{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px 16px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:inherit}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid var(--pen);outline-offset:2px}
+.pri{background:var(--pen);border-color:var(--pen);color:light-dark(#fff,#0f141d)}
+.ghost{border-color:transparent;color:var(--mut);background:none}
+.muted{color:var(--mut)}
+.wrap{max-width:760px;margin:0 auto;padding:clamp(20px,4vw,44px) max(4vw,16px) 64px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.top h1{font-size:clamp(32px,6vw,44px);font-weight:800;letter-spacing:-.02em}.top p{margin:6px 0 0}
+.who{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut);flex-wrap:wrap}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.note{background:var(--soft);border-radius:12px;padding:12px 16px;font-size:14px;margin:0 0 16px}
+.set{border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px}
+.set h3{font-size:20px}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:99px;padding:2px 9px;margin-left:6px;vertical-align:middle;color:var(--pen);background:var(--penbg)}
+.tag.ai{color:var(--amb);background:var(--ambbg)}.tag.gt{color:var(--ok);background:var(--okbg)}.tag.no{color:var(--red);background:var(--redbg)}
+.meta{margin:0;color:var(--mut);font-size:14px}
+.hist{grid-row:1/3;grid-column:2;display:flex;align-items:flex-end;gap:3px;height:44px}
+.hist i{width:7px;border-radius:2px;background:var(--pen);opacity:.85}.hist i.lo{background:var(--red)}
+.acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.add{width:100%;min-height:60px;margin-bottom:18px}
+.empty{border:1px dashed var(--line);border-radius:16px;padding:28px;text-align:center;color:var(--mut)}
+.panel h2{font-size:clamp(24px,4vw,32px);margin:8px 0 4px}
+.back{border:0;padding:8px 0;color:var(--mut);background:none}
+.f{display:block;margin:16px 0 6px;font-weight:600;font-size:15px}
+.f input,.f textarea,.f select,textarea.ex{display:block;width:100%;margin-top:6px;font-size:16px;font-weight:400;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--bg)}
+.f textarea{min-height:140px;font-size:15px;resize:vertical}
+.drop{display:block;border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;cursor:pointer}
+.drop:hover{border-color:var(--pen)}.drop b{display:block;color:var(--pen)}.drop small{color:var(--mut)}
+.drop input{display:block;margin:10px auto 0;font-size:14px;max-width:100%}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:16px 0 4px}
+.fl{list-style:none;padding:0;margin:6px 0;font-size:14px;color:var(--mut)}.fl button{min-height:36px;padding:4px 10px}
+.ck{display:flex;gap:10px;align-items:flex-start;margin:14px 0;font-size:15px}
+.ck input{width:20px;height:20px;margin-top:2px;accent-color:var(--pen);flex:none}.ck small{display:block;color:var(--mut);font-size:13px}
+details.paste{margin:10px 0}details.paste summary{cursor:pointer;font-weight:600;min-height:32px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;align-items:center}
+.log{margin-top:16px;font-size:14px;border-left:3px solid var(--pen);padding:6px 12px;background:var(--soft);border-radius:0 8px 8px 0;white-space:pre-wrap}
+.log:empty{display:none}.log.err{border-color:var(--red);color:var(--red)}
+.panel.over{outline:3px dashed var(--pen);outline-offset:8px;border-radius:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
+.stats div{background:var(--soft);border-radius:12px;padding:10px 14px}.stats b{display:block;font-size:26px;line-height:1.1}.stats span{font-size:13px;color:var(--mut)}
+.fill{border:2px solid var(--pen);border-radius:16px;padding:16px 18px;margin:18px 0}.fill h3{font-size:19px;margin-bottom:8px}
+.choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}
+.ch{display:block;text-align:left;padding:16px;border-radius:14px;border:2px solid var(--line);font-weight:400}
+.ch>b{display:block;font-size:17px;color:var(--pen);margin-bottom:4px}.ch>span{font-size:14px;color:var(--mut)}
+button.ch:hover{border-color:var(--pen);background:var(--penbg)}
+.gtl{display:block}.gtl .pri{margin-top:6px;width:100%}
+.o2{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0;cursor:pointer}
+.o2 input{width:20px;height:20px;margin-top:3px;accent-color:var(--pen);flex:none}.o2 span{font-size:14px;color:var(--mut)}.o2 span b{display:block;color:var(--ink);font-size:16px}
+.rq{border-top:1px solid var(--line);padding:16px 0}.rq .q{font-size:17px;margin:4px 0 10px}
+.rq .opt{min-height:44px;padding:8px 12px;margin-bottom:6px}.rq .opt b{width:28px;height:28px}
+.warn{font-size:14px;color:var(--amb);background:var(--ambbg);border-radius:8px;padding:8px 12px;margin:8px 0}
+.sticky{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 0;margin-top:12px}
+.steps{padding-left:22px}.steps li{margin:14px 0}.steps li>b{display:block;margin-bottom:6px}
+.steps textarea{display:block;width:100%;font:13px/1.45 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--soft);margin-bottom:8px}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.modal{position:fixed;inset:0;z-index:10;background:rgb(0 0 0/.45);display:grid;place-items:center;padding:16px}.modal[hidden]{display:none}
+.modal>div{background:var(--bg);border-radius:18px;padding:22px;max-width:640px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 20px 60px rgb(0 0 0/.3)}.modal h3{font-size:22px}
+.ulist{list-style:none;padding:0;margin:8px 0}.ulist li{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:8px 0;flex-wrap:wrap}
+.ulist small{display:block;color:var(--mut)}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:15px;font-weight:600}
+.tm{font-variant-numeric:tabular-nums;color:var(--pen)}.tm.low{color:var(--red)}
+.prog{height:6px;border-radius:6px;background:var(--soft);margin:8px 0 22px;overflow:hidden}.prog i{display:block;height:100%;background:var(--pen);transition:width .3s}
+.qn{font-size:14px;color:var(--mut);font-weight:600}
+.q{font-size:clamp(19px,2.6vw,22px);font-weight:600;line-height:1.4;margin:4px 0 18px;white-space:pre-wrap}
+.opt{display:flex;align-items:flex-start;justify-content:flex-start;gap:14px;width:100%;text-align:left;padding:12px 14px;margin-bottom:10px;font-weight:400;border-radius:12px;min-height:56px}
+.opt b{flex:none;width:32px;height:32px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:14px}.opt span{padding-top:4px}
+.opt:hover:not(:disabled){border-color:var(--pen)}
+.opt.sel{border-color:var(--pen);background:var(--penbg)}.opt.sel b{background:var(--pen);border-color:var(--pen);color:var(--bg)}
+.opt.ok{border-color:var(--ok);background:var(--okbg)}.opt.ok b{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.opt.no{border-color:var(--red);background:var(--redbg)}.opt.no b{background:var(--red);border-color:var(--red);color:var(--bg)}
+.opt:disabled{opacity:1;cursor:default}
+.fb{border-left:4px solid;padding:10px 14px;border-radius:4px 10px 10px 4px;margin:6px 0 4px;font-weight:600}
+.fb.good{border-color:var(--ok);background:var(--okbg);color:var(--ok)}.fb.bad{border-color:var(--red);background:var(--redbg);color:var(--red)}
+.fb p{margin:4px 0 0;font-weight:400;color:var(--ink)}.fb small{display:block;margin-top:6px;font-weight:500;color:var(--amb)}
+.nav{display:flex;justify-content:space-between;gap:10px;margin:18px 0 28px}
+.sheet{border-top:1px solid var(--line);padding-top:16px}.sheet h4{margin:0 0 10px;font-size:14px;color:var(--mut);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:8px}
+.bb{min-height:40px;height:40px;padding:0;border-radius:50%;font-size:13px;font-weight:600;border:2px solid var(--line)}
+.bb.f{background:var(--pen);border-color:var(--pen);color:var(--bg)}.bb.ok{background:var(--ok);border-color:var(--ok);color:var(--bg)}.bb.no{background:var(--red);border-color:var(--red);color:var(--bg)}
+.bb.cur{outline:3px solid var(--pen);outline-offset:2px}
+.keys{font-size:13px;color:var(--mut);margin-top:14px}
+.score{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin:14px 0 4px}
+.score b{font-size:clamp(56px,12vw,88px);line-height:1;font-weight:800;letter-spacing:-.03em;color:var(--pen)}.score b.lo{color:var(--red)}.score span{font-size:20px;font-weight:600}
+.rv{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:12px}.rv p{margin:6px 0 0;font-size:15px}.rv .q{font-size:17px;margin:2px 0 6px}
+.you{color:var(--red)}.ans{color:var(--ok);font-weight:600}
+</style>
+</head>
+<body>
+<main class="wrap" id="app"><div class="top"><div><h1>Ôn trắc nghiệm</h1><p class="muted">Đang tải…</p></div></div></main>
+<div class="modal" id="ask" hidden role="dialog" aria-modal="true"></div>
+<input type="file" id="gtpick" hidden multiple accept=".zip,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.odt,.txt,.md,.csv,.rtf,.html,application/pdf">
+<input type="file" id="gtpickImg" hidden multiple accept="image/*">
+
+<script type="module">
+import {firebaseConfig} from './config.js';
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const L='ABCDEFGH',app=document.getElementById('app'),$=id=>document.getElementById(id),ask=$('ask');
+const CDN='https://cdnjs.cloudflare.com/ajax/libs/';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const plain=o=>JSON.parse(JSON.stringify(o));
+const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const lsGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const strip=l=>l.replace(/^(câu|cau|question|q)\s*\d+\s*[:.)\-]?\s*/iu,'').replace(/^\d+\s*[.)]\s+/,'');
+const safeUrl=u=>/^https:\/\//i.test(u||'')?u:'';
+
+/* ================= Firebase ================= */
+const configured=!String(firebaseConfig.apiKey).startsWith('DIEN');
+let fs=null,auth=null,me=null,owner=false,allowed=false;
+if(configured){const fa=initializeApp(firebaseConfig);auth=getAuth(fa);fs=getFirestore(fa)}
+
+/* ================= Trạng thái ================= */
+let BANKS=[],QS={},PROG={},D=lsGet('tn-draft',null),GT=null,AI=lsGet('tn-ai',{mode:'manual'});
+let view='',setup=null,run=null,tick=null,armed=null,busy=null,picked=[],gtFiles=[],unsubBanks=null,redo=null;
+const prog=id=>PROG[id]||(PROG[id]={wrong:{},hist:[]});
+const wrongIdx=id=>{const p=prog(id),qs=QS[id];return Object.keys(p.wrong).filter(k=>p.wrong[k]>0&&(!qs||qs[k])).map(Number)};
+const saveDraft=()=>lsSet('tn-draft',D);
+const gaps=()=>({a:D.qs.filter(q=>q.ans==null).length,e:D.qs.filter(q=>!q.exp).length});
+function stop(){clearInterval(tick);tick=null}
+function arm(b,label,fn){if(armed===b){armed=null;fn();return}armed=b;const t=b.textContent;b.textContent=label;setTimeout(()=>{if(armed===b){armed=null;b.textContent=t}},3000)}
+function log(t,err){const el=$('log');if(el){el.textContent=t;el.className='log'+(err?' err':'')}}
+
+/* ================= Đọc nhanh văn bản đúng mẫu ================= */
+function parse(txt){
+  const qs=[];let cur=null,key=false;
+  const push=()=>{if(cur&&cur.opts.length>=2)qs.push(cur);cur=null};
+  for(const raw of String(txt).split(/\r?\n/)){
+    const l=raw.trim();if(!l)continue;let m;
+    if(/^(bảng\s*)?(đáp án|answer key)\s*:?$/iu.test(l)){push();key=true;continue}
+    if(key){for(const x of l.matchAll(/(\d+)\s*[-.:)]?\s*([A-Ha-h])(?![\p{L}])/gu)){const q=qs[+x[1]-1];if(q)q.ans=L.indexOf(x[2].toUpperCase())}continue}
+    if(cur&&(m=l.match(/^(?:đáp án|đ\/a|đa|answer|ans)\s*[:.\-]?\s*([A-Ha-h])(?![\p{L}])/iu))){cur.ans=L.indexOf(m[1].toUpperCase());continue}
+    if(cur&&(m=l.match(/^(?:giải thích|gt|explain)\s*[:.\-]\s*(.*)$/iu))){cur.exp=m[1];continue}
+    if(cur&&(m=l.match(/^(\*?)\s*([A-Ha-h])\s*[.):\/]\s*(.+)$/u))&&m[2].toUpperCase()===L[cur.opts.length]){
+      let t=m[3],star=!!m[1];if(/\s*\(\*\)\s*$|\s\*$/.test(t)){star=true;t=t.replace(/\s*\(\*\)\s*$|\s\*$/,'')}
+      if(star)cur.ans=cur.opts.length;cur.opts.push(t.trim());continue}
+    if(!cur||cur.opts.length){push();cur={q:strip(l),opts:[],ans:null,exp:''}}else cur.q+='\n'+l;
+  }
+  push();return qs.map(q=>({...q,ans:q.ans!=null&&q.ans>=0&&q.ans<q.opts.length?q.ans:null,src:'de'}));
+}
+
+/* ================= AI ================= */
+const PROV={
+  gemini:{n:'Google Gemini',web:true,key:'https://aistudio.google.com/apikey',note:'Có mức miễn phí, giới hạn số lượt mỗi phút và mỗi ngày.'},
+  anthropic:{n:'Anthropic Claude',web:true,key:'https://console.anthropic.com/settings/keys',note:'Trả tiền theo lượng dùng.'},
+  openai:{n:'OpenAI (ChatGPT)',web:true,key:'https://platform.openai.com/api-keys',note:'Trả tiền theo lượng dùng.'},
+  compat:{n:'Hãng khác (OpenRouter, DeepSeek, Groq, xAI, Mistral…)',web:false,key:'',note:'Dùng chuẩn tương thích OpenAI. Không tra cứu web được, một số hãng có thể chặn gọi từ trình duyệt.'}
+};
+const PRESETS=[['OpenRouter','https://openrouter.ai/api/v1'],['DeepSeek','https://api.deepseek.com/v1'],['Groq','https://api.groq.com/openai/v1'],['xAI (Grok)','https://api.x.ai/v1'],['Mistral','https://api.mistral.ai/v1']];
+const CHATS=[['ChatGPT','https://chatgpt.com/'],['Gemini','https://gemini.google.com/app'],['Claude','https://claude.ai/new'],['Copilot','https://copilot.microsoft.com/'],['DeepSeek','https://chat.deepseek.com/'],['Grok','https://grok.com/']];
+const isApi=()=>AI.mode==='api'&&AI.key&&AI.model;
+const aiLabel=()=>isApi()?`khoá API ${PROV[AI.prov]?.n||''} · ${AI.model}`:'sao chép và dán với AI bạn đang dùng';
+
+async function normImg(b){
+  if(['image/jpeg','image/png','image/webp','image/gif'].includes(b.type)&&b.size<=3.5e6)return b;
+  const url=URL.createObjectURL(b);
+  try{const img=await new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>j({message:`${b.name||'Ảnh'}: máy này không mở được định dạng ảnh này. Bạn chụp màn hình ảnh đó rồi gửi lại.`});i.src=url});
+    const k=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
+    c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(r,'image/jpeg',.88));
+  }finally{URL.revokeObjectURL(url)}
+}
+const b64=b=>new Promise((r,j)=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result));fr.onerror=()=>j({message:'Không đọc được ảnh.'});fr.readAsDataURL(b)});
+async function http(url,opt,who){
+  let res;try{res=await fetch(url,opt)}catch(e){if(e?.name==='AbortError')throw{code:'cancelled'};throw{message:`Không kết nối được ${who}. Hãng này có thể không cho gọi trực tiếp từ trình duyệt, hoặc mạng đang lỗi.`}}
+  const txt=await res.text();let j=null;try{j=JSON.parse(txt)}catch(e){}
+  if(!res.ok){const m=j?.error?.message||j?.error||j?.message||txt.slice(0,200);
+    if(res.status===429)throw{message:`${who}: đã chạm giới hạn số lượt (429). Đợi một lúc rồi bấm Tiếp tục.`};
+    if(res.status===401||res.status===403)throw{message:`${who}: khoá API không hợp lệ hoặc không có quyền (${res.status}).`};
+    throw{message:`${who} báo lỗi ${res.status}: ${typeof m==='string'?m:JSON.stringify(m)}`}}
+  return j;
+}
+async function callAI(prompt,{images=[],web=false,signal}={}){
+  const c=AI,P=PROV[c.prov]?.n||'AI';
+  const imgs=[];for(const b of images){const n=await normImg(b);const d=await b64(n);imgs.push({type:d.slice(5,d.indexOf(';')),data:d.slice(d.indexOf(',')+1),url:d})}
+  if(c.prov==='gemini'){
+    const body={contents:[{role:'user',parts:[{text:prompt},...imgs.map(i=>({inline_data:{mime_type:i.type,data:i.data}}))]}]};
+    if(web)body.tools=[{google_search:{}}];
+    const j=await http(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model)}:generateContent`,{method:'POST',signal,headers:{'content-type':'application/json','x-goog-api-key':c.key},body:JSON.stringify(body)},P);
+    const t=(j?.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(!t)throw{message:`${P} không trả lời (có thể do bộ lọc an toàn).`};return t;
+  }
+  if(c.prov==='anthropic'){
+    const body={model:c.model,max_tokens:8192,messages:[{role:'user',content:[...imgs.map(i=>({type:'image',source:{type:'base64',media_type:i.type,data:i.data}})),{type:'text',text:prompt}]}]};
+    if(web)body.tools=[{type:'web_search_20250305',name:'web_search',max_uses:5}];
+    const j=await http('https://api.anthropic.com/v1/messages',{method:'POST',signal,headers:{'content-type':'application/json','x-api-key':c.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify(body)},P);
+    return(j?.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('');
+  }
+  if(c.prov==='openai'){
+    const body={model:c.model,input:[{role:'user',content:[{type:'input_text',text:prompt},...imgs.map(i=>({type:'input_image',image_url:i.url}))]}]};
+    if(web)body.tools=[{type:'web_search'}];
+    const j=await http('https://api.openai.com/v1/responses',{method:'POST',signal,headers:{'content-type':'application/json',authorization:'Bearer '+c.key},body:JSON.stringify(body)},P);
+    return j?.output_text||(j?.output||[]).filter(o=>o.type==='message').flatMap(o=>o.content||[]).filter(x=>x.type==='output_text').map(x=>x.text).join('');
+  }
+  const base=(c.base||'').replace(/\/+$/,'');
+  const content=imgs.length?[{type:'text',text:prompt},...imgs.map(i=>({type:'image_url',image_url:{url:i.url}}))]:prompt;
+  const j=await http(base+'/chat/completions',{method:'POST',signal,headers:{'content-type':'application/json',authorization:'Bearer '+c.key},body:JSON.stringify({model:c.model,messages:[{role:'user',content}]})},P);
+  return j?.choices?.[0]?.message?.content||'';
+}
+async function listModels(c){
+  if(c.prov==='gemini'){const j=await http('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':c.key}},'Gemini');
+    return(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace(/^models\//,''))}
+  if(c.prov==='anthropic'){const j=await http('https://api.anthropic.com/v1/models?limit=100',{headers:{'x-api-key':c.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}},'Claude');return(j.data||[]).map(m=>m.id)}
+  const base=c.prov==='openai'?'https://api.openai.com/v1':(c.base||'').replace(/\/+$/,'');
+  const j=await http(base+'/models',{headers:{authorization:'Bearer '+c.key}},PROV[c.prov].n);
+  let ids=(j.data||[]).map(m=>m.id);if(c.prov==='openai')ids=ids.filter(x=>/^(gpt|o\d|chatgpt)/.test(x)&&!/audio|realtime|tts|transcribe|image|search|embedding/.test(x));return ids.sort().reverse();
+}
+const pickDefault=(prov,ids)=>{const f=r=>ids.find(x=>r.test(x));
+  if(prov==='gemini')return f(/flash(?!.*(lite|image|tts|live|audio))/)||f(/pro(?!.*(image|tts))/)||ids[0];
+  if(prov==='anthropic')return f(/sonnet/)||ids[0];return ids[0]};
+function pj(t){
+  t=String(t||'').trim();const f=t.match(/```(?:json)?\s*([\s\S]*?)```/);if(f)t=f[1].trim();
+  try{return JSON.parse(t)}catch(e){}
+  const a=[t.indexOf('{'),t.indexOf('[')].filter(i=>i>=0),b=Math.max(t.lastIndexOf('}'),t.lastIndexOf(']'));
+  if(a.length&&Math.min(...a)<b)try{return JSON.parse(t.slice(Math.min(...a),b+1))}catch(e){}
+  throw{message:'Câu trả lời của AI không đúng định dạng. Bạn sao chép lại toàn bộ câu trả lời (thường nằm trong khung mã), hoặc nhờ AI "chỉ trả về JSON".'};
+}
+
+/* ================= Đọc tệp ================= */
+const libs={};
+const loadJS=src=>libs[src]??=new Promise((r,j)=>{const s=document.createElement('script');s.src=src;s.onload=r;s.onerror=()=>{delete libs[src];j({message:'Không tải được thư viện đọc tệp, bạn kiểm tra mạng.'})};document.head.append(s)});
+async function pdfjs(){await loadJS(CDN+'pdf.js/3.11.174/pdf.min.js');await loadJS(CDN+'pdf.js/3.11.174/pdf.worker.min.js');const l=window.pdfjsLib;l.GlobalWorkerOptions.workerSrc=CDN+'pdf.js/3.11.174/pdf.worker.min.js';return l}
+const zipLib=async()=>{await loadJS(CDN+'jszip/3.10.1/jszip.min.js');return window.JSZip};
+const isImgName=n=>/\.(jpe?g|png|webp|gif|heic|heif|bmp|tiff?|avif)$/.test(n);
+const OCR_PROMPT=n=>`Có ${n} ảnh chụp tài liệu học tập tiếng Việt (đề trắc nghiệm hoặc giáo trình). Chép lại CHÍNH XÁC toàn bộ chữ trong từng ảnh theo thứ tự, giữ xuống dòng. Trước nội dung mỗi ảnh ghi một dòng "=== ẢNH k ===" (k từ 1). Nếu một phương án trả lời được khoanh tròn, tô màu, in đậm, gạch chân hay đánh dấu khác các phương án còn lại, ghi [ĐÚNG] ngay trước phương án đó. Bảng thì ghi mỗi hàng một dòng, các ô cách nhau bằng " | ". Chỉ trả về phần chữ chép lại.`;
+async function ocr(blobs,o,label){
+  const out=[];
+  for(let i=0;i<blobs.length;i+=4){const b=blobs.slice(i,i+4);log(`${label}: AI nhận dạng ảnh ${i+1}–${i+b.length} / ${blobs.length}…`);
+    const text=await callAI(OCR_PROMPT(b.length),{images:b,signal:o.signal});const parts=text.split(/^=== ẢNH \d+ ===\s*$/m).slice(1);
+    b.forEach((_,k)=>out.push(parts.length===b.length?parts[k].trim():(k?'':text)))}
+  return out;
+}
+function htmlToText(html){
+  const d=new DOMParser().parseFromString(html,'text/html'),imgs=[];
+  const walk=n=>{if(n.nodeType===3)return n.nodeValue;if(n.nodeType!==1)return'';const t=n.tagName;
+    if(t==='IMG'){imgs.push(n.getAttribute('src')||'');return`\n[[ẢNH ${imgs.length-1}]]\n`}
+    if(t==='SCRIPT'||t==='STYLE')return'';const s=[...n.childNodes].map(walk).join('');
+    if(t==='STRONG'||t==='B')return s.trim()?`**${s}**`:s;if(t==='U')return s.trim()?`__${s}__`:s;if(t==='BR')return'\n';
+    if(/^(P|LI|H\d|TR|DIV)$/.test(t))return s+'\n';if(t==='TD'||t==='TH')return s+' | ';return s};
+  return{text:walk(d.body).replace(/\n{3,}/g,'\n\n'),imgs};
+}
+function dataUriBlob(u){const m=/^data:([^;,]+);base64,(.*)$/.exec(u);if(!m)return null;const b=atob(m[2]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return new Blob([a],{type:m[1]})}
+const xmlText=(xml,para,run)=>{const d=new DOMParser().parseFromString(xml,'application/xml');return[...d.getElementsByTagName(para)].map(p=>[...p.getElementsByTagName(run)].map(r=>r.textContent).join('')).filter(Boolean).join('\n')};
+function docText(buf){
+  const u=new Uint8Array(buf),out=[];let cur='';
+  for(let i=0;i+1<u.length;i+=2){const c=u[i]|u[i+1]<<8;
+    if(c===13||c===11){cur+='\n';continue}
+    if(c>=32&&c<0xD800&&c!==0xFFFF&&!(c>=0x7F&&c<0xA0)){cur+=String.fromCharCode(c);continue}
+    if(cur.replace(/\s/g,'').length>=20)out.push(cur);cur=''}
+  if(cur.replace(/\s/g,'').length>=20)out.push(cur);
+  return out.filter(x=>(x.match(/[\p{L}\p{N}\s.,:;?()\-]/gu)||[]).length/x.length>.9).join('\n');
+}
+async function unzip(list){
+  const out=[];
+  for(const f of list){
+    if(!/\.zip$/i.test(f.name)&&!/zip/.test(f.type)){out.push(f);continue}
+    log(`Đang giải nén ${f.name}…`);const Z=await zipLib(),z=await Z.loadAsync(await f.arrayBuffer());
+    const names=Object.keys(z.files).filter(k=>!z.files[k].dir&&!/(^|\/)(__MACOSX|\.)/.test(k)).sort((a,b)=>a.localeCompare(b,'vi',{numeric:true}));
+    for(const k of names){const b=await z.file(k).async('blob'),nm=k.split('/').pop(),ext=nm.split('.').pop().toLowerCase();
+      out.push(new File([b],nm,{type:{jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',pdf:'application/pdf',txt:'text/plain'}[ext]||''}))}
+  }
+  return out;
+}
+/* Trả về {text, attach}: attach là tệp/ảnh cần người dùng tự đính kèm khi dùng cách sao chép–dán */
+async function collect(files,o){
+  const manual=!isApi(),parts=[],attach=[];
+  const oa=async(get,name,note)=>{if(manual){attach.push({name,note});return''}return(await ocr(await get(),o,name)).join('\n')};
+  for(const f of await unzip(files)){
+    if(o.signal.aborted)throw{code:'cancelled'};
+    const n=f.name.toLowerCase(),t=f.type||'';
+    if(t.startsWith('image/')||isImgName(n)){parts.push(await oa(async()=>[f],f.name,'ảnh'));continue}
+    if(n.endsWith('.pdf')||t==='application/pdf'){
+      log(`Đang mở ${f.name}…`);const lib=await pdfjs();
+      const pdf=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;const pages=[],need=[];
+      for(let p=1;p<=pdf.numPages;p++){if(o.signal.aborted)throw{code:'cancelled'};log(`${f.name}: đọc trang ${p}/${pdf.numPages}…`);
+        let s='';if(!o.ocrPdf){const tc=await(await pdf.getPage(p)).getTextContent();s=tc.items.map(it=>it.str+(it.hasEOL?'\n':'')).join('')}
+        pages[p]=s;if(s.replace(/\s/g,'').length<40)need.push(p)}
+      if(need.length){
+        if(!manual&&need.length>o.maxOcr)throw{message:`${f.name} có ${need.length} trang dạng ảnh, vượt giới hạn ${o.maxOcr} trang mỗi lần. Bạn tách tệp nhỏ hơn.`};
+        const tx=await oa(async()=>{const bl=[];for(const p of need){log(`${f.name}: chuẩn bị ảnh trang ${p}…`);const pg=await pdf.getPage(p),vp=pg.getViewport({scale:1.6}),c=document.createElement('canvas');
+          c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;bl.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.85)))}return bl},f.name,need.length===pdf.numPages?'toàn bộ tệp PDF':`các trang ${need.join(', ')} của tệp PDF`);
+        if(tx)need.forEach((p,k)=>{if(!k)pages[p]=tx;else pages[p]=''});
+      }
+      parts.push(pages.join('\n'));continue;
+    }
+    if(/\.(txt|md|csv|tsv|json)$/.test(n)||t.startsWith('text/')&&!/html|rtf/.test(t)){parts.push(await f.text());continue}
+    if(/\.(html?|xhtml)$/.test(n)||t==='text/html'){parts.push(htmlToText(await f.text()).text);continue}
+    if(n.endsWith('.rtf')||/rtf/.test(t)){const r=await f.text();parts.push(r.replace(/\\'([0-9a-f]{2})/gi,(_,h)=>String.fromCharCode(parseInt(h,16))).replace(/\\u(-?\d+)\??/g,(_,d)=>String.fromCharCode(+d<0?+d+65536:+d)).replace(/\\par[d]?/g,'\n').replace(/\{\\\*[^{}]*\}|\\[a-z]+-?\d* ?|[{}]/gi,''));continue}
+    if(n.endsWith('.doc')){const x=docText(await f.arrayBuffer());if(x.length<100)throw{message:`${f.name}: không đọc được tệp .doc này. Bạn mở bằng Word và lưu thành .docx hoặc PDF.`};parts.push(x);continue}
+    if(n.endsWith('.docx')){
+      log(`Đang đọc ${f.name}…`);await loadJS(CDN+'mammoth/1.6.0/mammoth.browser.min.js');
+      const r=await window.mammoth.convertToHtml({arrayBuffer:await f.arrayBuffer()},{styleMap:['u => u']});let{text,imgs}=htmlToText(r.value);
+      const bl=imgs.map(dataUriBlob),ok=bl.map((b,i)=>b&&b.size>3000?i:-1).filter(i=>i>=0).slice(0,60);
+      if(ok.length){if(manual)attach.push({name:f.name,note:`${ok.length} hình ảnh nằm trong tệp`});else{const tx=await ocr(ok.map(i=>bl[i]),o,f.name+' (ảnh trong tệp)');ok.forEach((i,k)=>text=text.replace(`[[ẢNH ${i}]]`,()=>tx[k]||''))}}
+      parts.push(text.replace(/\[\[ẢNH \d+\]\]/g,''));continue;
+    }
+    if(/\.(pptx|ppsx|potx)$/.test(n)){
+      log(`Đang đọc ${f.name}…`);const Z=await zipLib(),z=await Z.loadAsync(await f.arrayBuffer());
+      const sl=Object.keys(z.files).filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));
+      let out='';for(let i=0;i<sl.length;i++)out+=`\n--- Trang chiếu ${i+1} ---\n`+xmlText(await z.file(sl[i]).async('string'),'a:p','a:t')+'\n';
+      if(out.replace(/[\s\-\d]|Trang chiếu/g,'').length<40*Math.max(1,sl.length))out+='\n'+await oa(async()=>{const bl=[];for(const k of Object.keys(z.files).filter(k=>/^ppt\/media\/.+\.(png|jpe?g|gif|webp)$/i.test(k)).slice(0,60)){const b=await z.file(k).async('blob');if(b.size>3000)bl.push(new Blob([b],{type:/png$/i.test(k)?'image/png':'image/jpeg'}))}return bl},f.name,'các hình trong trang chiếu');
+      parts.push(out);continue;
+    }
+    if(/\.(odt|odp)$/.test(n)){const Z=await zipLib(),z=await Z.loadAsync(await f.arrayBuffer()),x=await z.file('content.xml').async('string');parts.push(xmlText(x,'text:p','text:span')||new DOMParser().parseFromString(x,'application/xml').documentElement.textContent);continue}
+    if(/\.(xlsx|xlsm|xls|ods)$/.test(n)){log(`Đang đọc ${f.name}…`);await loadJS(CDN+'xlsx/0.18.5/xlsx.full.min.js');const wb=window.XLSX.read(await f.arrayBuffer(),{type:'array'});
+      parts.push(wb.SheetNames.map(s=>`--- Trang tính ${s} ---\n`+window.XLSX.utils.sheet_to_csv(wb.Sheets[s],{FS:' | ',blankrows:false})).join('\n\n'));continue}
+    const raw=await f.text().catch(()=>''),good=(raw.match(/[\p{L}\p{N}\s\p{P}]/gu)||[]).length;
+    if(raw.length>50&&good/raw.length>.95){parts.push(raw);continue}
+    if(manual){attach.push({name:f.name,note:'tệp'});continue}
+    throw{message:`${f.name}: chưa đọc được loại tệp này. Bạn lưu lại thành Word, PDF hoặc chụp ảnh rồi gửi.`};
+  }
+  return{text:parts.join('\n\n'),attach};
+}
+
+/* ================= Lời nhắn gửi AI ================= */
+function chunks(text,max){
+  const out=[];let cur='';
+  for(const l of text.split('\n')){const start=/^\s*(\*\*)?\s*(câu|cau|question)\s*\d+|^\s*(\*\*)?\d+\s*[.)]\s/iu.test(l);
+    if(cur.length>max&&(start||cur.length>max*1.4)){out.push(cur);cur=''}cur+=l+'\n'}
+  if(cur.trim())out.push(cur);return out;
+}
+const EXT_RULES=`Quy tắc:
+- "q": nguyên văn câu hỏi, bỏ nhãn "Câu 1:" ở đầu. "opts": nguyên văn từng phương án theo thứ tự, bỏ nhãn "A." ở đầu.
+- "ans": chỉ số (0 là phương án đầu) của đáp án đúng CHỈ KHI tài liệu cho biết: dòng "Đáp án", dấu *, [ĐÚNG], hoặc chỉ một phương án được in đậm **...**, gạch chân __...__, khoanh tròn hay tô màu. Không cho biết thì null. Tuyệt đối không tự đoán.
+- "exp": lời giải thích nếu tài liệu có, không có thì null.
+- "n": số thứ tự câu trong tài liệu nếu có, không có thì null.
+- Bỏ qua câu bị cắt dở thiếu phương án.
+- Nếu có bảng đáp án dạng "1A 2C 3B" thì đưa vào "key".
+Chỉ trả về đúng một khối JSON, không viết gì thêm: {"qs":[{"n":1,"q":"...","opts":["...","..."],"ans":null,"exp":null}],"key":[{"n":1,"ans":"A"}]}`;
+const EXTRACT=t=>`Dưới đây là một phần của ngân hàng câu hỏi trắc nghiệm (tiếng Việt). Trích xuất MỌI câu hỏi trắc nghiệm có đủ phương án.\n${EXT_RULES}\nVăn bản:\n<<<\n${t}\n>>>`;
+const EXTRACT_ATT=a=>`Tôi đính kèm ${a.note} "${a.name}" của một ngân hàng câu hỏi trắc nghiệm (tiếng Việt). Đọc nội dung đính kèm và trích xuất MỌI câu hỏi trắc nghiệm có đủ phương án.\n${EXT_RULES}`;
+const FILL=(mode,ctx,items,att)=>`Bạn là giảng viên đại học chuyên ngành, cẩn thận và chính xác. Với mỗi câu hỏi trắc nghiệm tiếng Việt dưới đây:
+- Nếu "ans" là null: xác định đáp án đúng.
+- Nếu "ans" đã có: GIỮ NGUYÊN; nếu bạn tin chắc nó sai thì ghi ngắn gọn lý do vào "warn".
+- Viết "exp": lời giải thích tiếng Việt 2–4 câu, nêu vì sao đáp án đúng và vì sao phương án dễ nhầm là sai.
+${mode==='gt'?`Dựa trước hết vào giáo trình${att?` (tôi đính kèm: ${att})`:''}${ctx?' và các trích đoạn bên dưới':''}. Câu nào giáo trình có nội dung để xác định đáp án thì "src":"gt"; giáo trình không đề cập thì dùng kiến thức chuyên môn và đặt "src":"ai".${ctx?`\nTrích đoạn giáo trình:\n<<<\n${ctx}\n>>>`:''}`
+:`Hãy TRA CỨU TRÊN MẠNG các nguồn uy tín (giáo trình, văn bản pháp luật, chuẩn mực, tài liệu chính thức) để kiểm chứng trước khi trả lời. Đặt "src":"web" và ghi 1 đường dẫn nguồn chính vào "ref". Nếu không tra cứu được thì dùng kiến thức chuyên môn, đặt "src":"ai" và "ref":null.`}
+Chỉ trả về đúng một khối JSON array, không viết gì thêm: [{"i":0,"ans":1,"exp":"...","src":"${mode==='gt'?'gt':'web'}","ref":null,"warn":null}]
+Câu hỏi:
+${JSON.stringify(items.map(x=>({i:x.i,q:x.q,opts:x.opts.map((o,k)=>L[k]+'. '+o),ans:x.ans})))}`;
+
+/* ================= Giáo trình: tìm đoạn liên quan ================= */
+const toks=s=>{const w=s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[],b=new Set();for(let i=0;i<w.length-1;i++)b.add(w[i]+' '+w[i+1]);return b};
+function buildGT(text){const paras=text.split(/\n\s*\n|\n(?=\S)/),cs=[];let cur='';for(const p of paras){if(cur.length+p.length>1400&&cur){cs.push(cur);cur=''}cur+=p+'\n'}if(cur.trim())cs.push(cur);return{cs,tk:cs.map(toks)}}
+function excerpts(items,max){
+  if(!GT?.cs?.length)return'';const pick=new Map();
+  for(const q of items){const t=toks(q.q+' '+q.opts.join(' '));
+    GT.tk.map((s,i)=>{let n=0;for(const x of t)if(s.has(x))n++;return[n,i]}).sort((a,b)=>b[0]-a[0]).slice(0,3).forEach(([n,i])=>{if(n>1)pick.set(i,Math.max(pick.get(i)||0,n))})}
+  return[...pick.entries()].sort((a,b)=>b[1]-a[1]).slice(0,max).sort((a,b)=>a[0]-b[0]).map(([i])=>GT.cs[i]).join('\n---\n');
+}
+
+/* ================= Hàng đợi việc cho AI (tự động hoặc sao chép–dán) ================= */
+function addExtract(r){
+  let n=0;
+  for(const q of(Array.isArray(r?.qs)?r.qs:Array.isArray(r)?r:[])){
+    if(typeof q?.q!=='string'||!Array.isArray(q.opts))continue;const opts=q.opts.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()).slice(0,8);if(opts.length<2)continue;
+    D.qs.push({n:Number.isInteger(q.n)?q.n:null,q:q.q.trim(),opts,ans:Number.isInteger(q.ans)&&q.ans>=0&&q.ans<opts.length?q.ans:null,exp:typeof q.exp==='string'?q.exp.trim():'',src:'de'});n++}
+  for(const k of(Array.isArray(r?.key)?r.key:[]))if(Number.isInteger(k?.n)&&typeof k.ans==='string')D.keys.push(k);
+  return n;
+}
+function applyKeys(){const byN={};D.qs.forEach(q=>{if(q.n!=null)byN[q.n]=q});
+  for(const k of D.keys||[]){const q=byN[k.n],a=L.indexOf(k.ans.trim().toUpperCase());if(q&&q.ans==null&&a>=0&&a<q.opts.length)q.ans=a}D.keys=[]}
+function applyFill(r,u){
+  let n=0;
+  for(const x of(Array.isArray(r)?r:Array.isArray(r?.items)?r.items:[])){const q=D.qs[x?.i];if(!q||!u.ids.includes(x.i))continue;
+    if(q.ans==null&&Number.isInteger(x.ans)&&x.ans>=0&&x.ans<q.opts.length){q.ans=x.ans;q.src=['gt','web','ai'].includes(x.src)?x.src:'ai';n++}
+    if(!q.exp&&typeof x.exp==='string'&&x.exp.trim()){q.exp=x.exp.trim();n++}
+    if(typeof x.ref==='string'&&safeUrl(x.ref))q.ref=x.ref;
+    if(typeof x.warn==='string'&&x.warn.trim())q.warn=x.warn.trim()}
+  return n;
+}
+function applyUnit(u,r){return u.k==='ext'?addExtract(r):applyFill(r,u)}
+function finishUnits(){applyKeys();D.units=[];saveDraft();
+  if(!D.qs.length){const nm=D.name;D=null;saveDraft();uploadView();log(`Không tìm thấy câu hỏi trắc nghiệm nào trong “${nm}”.`,1);return}
+  review();const g=gaps();if(g.a||g.e)askOpen()}
+async function runUnits(){
+  if(!D?.units?.length)return finishUnits();
+  if(!isApi())return manualView();
+  if(busy)return;const ctl=busy=new AbortController();
+  try{
+    while(D.units.length){const u=D.units[0],done=D.unitTotal-D.units.length+1;
+      log(`${u.k==='ext'?'AI đang tách câu hỏi':'AI đang bổ sung đáp án và giải thích'}: phần ${done}/${D.unitTotal}${u.k==='ext'?` (đã có ${D.qs.length} câu)`:''}…`);
+      const t=await callAI(u.p,{web:!!u.web&&PROV[AI.prov]?.web,signal:ctl.signal});applyUnit(u,pj(t));D.units.shift();saveDraft()}
+    busy=null;finishUnits();
+  }catch(e){busy=null;saveDraft();if(D.qs.length&&view!=='review')review();log((e?.code==='cancelled'?'Đã dừng.':e?.message||'Có lỗi xảy ra.')+` Còn ${D.units.length} phần chưa xử lý, bấm Tiếp tục khi sẵn sàng.`,e?.code!=='cancelled')}
+}
+async function copyText(t,b){
+  try{await navigator.clipboard.writeText(t)}catch(e){const ta=$('mp');ta.select();try{document.execCommand('copy')}catch(_){}}
+  const o=b.textContent;b.textContent='Đã sao chép';setTimeout(()=>b.textContent=o,1800);
+}
+function manualView(){
+  view='manual';const u=D.units[0],done=D.unitTotal-D.units.length+1;
+  app.innerHTML=`<section class="panel"><button class="back" data-act="review">← Về bản nháp</button>
+  <h2>${u.k==='ext'?'Tách câu hỏi':'Bổ sung đáp án và giải thích'} · phần ${done}/${D.unitTotal}</h2>
+  <p class="muted">Đang dùng cách sao chép và dán. Dùng AI bản miễn phí hay bản Pro đều được. Muốn tự động hơn, vào <button class="ghost" data-act="aiView" style="padding:0;min-height:0;color:var(--pen)">Cài đặt AI</button> để nhập khoá API.</p>
+  <ol class="steps">
+  <li><b>Sao chép yêu cầu</b><textarea id="mp" readonly rows="5">${esc(u.p)}</textarea><button class="pri" data-act="copyP">Sao chép yêu cầu</button></li>
+  <li><b>Mở AI bạn dùng, dán yêu cầu vào${u.att?' và đính kèm tệp':''}</b>
+  ${u.att?`<div class="warn">Nhớ đính kèm ${esc(u.att.note)}: <b>${esc(u.att.name)}</b> vào khung chat của AI.</div>`:''}
+  <div class="links">${CHATS.map(([n,h])=>`<a class="btn" href="${h}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>${u.web?'<small class="muted">Nếu AI có nút tìm kiếm trên mạng (Search, Tìm kiếm), hãy bật lên.</small>':''}</li>
+  <li><b>Sao chép toàn bộ câu trả lời của AI, dán vào đây</b><textarea id="ma" rows="6" class="ex" placeholder="Dán câu trả lời của AI…"></textarea>
+  <div class="row"><button class="pri" data-act="applyManual">Xác nhận phần này</button><button data-act="skipUnit">Bỏ qua phần này</button></div></li></ol>
+  <div class="log" id="log"></div></section>`;
+}
+
+/* ================= Gửi đề ================= */
+function addFiles(arr,list){for(const f of list)if(!arr.some(x=>x.name===f.name&&x.size===f.size))arr.push(f)}
+function fileList(arr,a){if(!arr.length)return'';const mb=arr.reduce((s,f)=>s+f.size,0)/1048576;
+  return`<li><b>Đã chọn ${arr.length} tệp</b> · ${mb.toFixed(1)} MB</li>`+arr.map((f,i)=>`<li>${esc(f.name)} · ${(f.size/1048576).toFixed(1)} MB <button class="ghost" data-act="${a}" data-v="${i}" aria-label="Bỏ tệp">✕</button></li>`).join('')}
+function uploadView(){
+  view='upload';picked=[];const d=new Date();
+  app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>Gửi ngân hàng đề</h2>
+  <p class="muted">Đang dùng AI: ${esc(aiLabel())}. <button class="ghost" data-act="aiView" style="padding:0;min-height:0;color:var(--pen)">Đổi</button></p>
+  ${D?`<p class="note">Bạn có bản nháp “${esc(D.name)}” (${D.qs.length} câu) chưa lưu. <button data-act="review">Mở lại</button> <button class="ghost" data-act="dropDraft">Bỏ bản nháp</button></p>`:''}
+  <label class="f">Tên bộ đề<input id="nm" maxlength="80" value="${esc('Bộ đề '+d.getDate()+'/'+(d.getMonth()+1))}"></label>
+  <div class="pick"><label class="drop"><b>Chọn tệp</b><small>Word, PDF, Excel, PowerPoint, .txt, .zip… Chọn nhiều tệp một lần: trên điện thoại nhấn giữ tệp đầu tiên rồi chạm các tệp còn lại; trên máy tính giữ Ctrl (Mac: ⌘) hoặc kéo thả vào đây</small>
+  <input type="file" id="fi" multiple accept=".zip,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.ods,.odt,.txt,.md,.csv,.rtf,.html,application/pdf"></label>
+  <label class="drop"><b>Chọn ảnh</b><small>Nhấn giữ ảnh đầu tiên rồi chạm các ảnh còn lại để chọn nhiều ảnh một lần</small><input type="file" id="fim" multiple accept="image/*"></label></div>
+  <ul class="fl" id="fl"></ul>
+  <details class="paste"><summary>Hoặc dán văn bản</summary><label class="f">Nội dung<textarea id="tx" spellcheck="false" placeholder="Câu 1: …&#10;A. …&#10;B. …&#10;Đáp án: B&#10;Giải thích: …"></textarea></label></details>
+  <label class="ck"><input type="checkbox" id="ocr"><span>Đọc PDF như ảnh<small>Bật khi PDF là bản scan hoặc chữ đọc ra bị lỗi phông.</small></span></label>
+  <div class="row"><button class="pri" data-act="readBank">Đọc đề</button><button data-act="stop">Dừng</button></div>
+  <div class="log" id="log"></div></section>`;
+  const show=()=>{$('fl').innerHTML=fileList(picked,'unpick')};
+  for(const id of['fi','fim'])$(id).addEventListener('change',e=>{addFiles(picked,e.target.files);e.target.value='';show()});
+  act.unpick=v=>{picked.splice(+v,1);show()};
+  const pn=app.querySelector('.panel');
+  pn.addEventListener('dragover',e=>{e.preventDefault();pn.classList.add('over')});pn.addEventListener('dragleave',e=>{if(e.target===pn)pn.classList.remove('over')});
+  pn.addEventListener('drop',e=>{e.preventDefault();pn.classList.remove('over');addFiles(picked,e.dataTransfer.files);show()});
+}
+async function readBank(){
+  if(busy)return;const name=$('nm').value.trim()||'Bộ đề',pasted=$('tx').value.trim(),files=[...picked];
+  if(!files.length&&!pasted)return log('Bạn chọn tệp hoặc dán nội dung đề trước đã.',1);
+  if(D&&D.qs.length)return log('Bạn đang có bản nháp chưa lưu. Mở lại để lưu, hoặc bấm “Bỏ bản nháp” trước.',1);
+  const ctl=busy=new AbortController(),o={signal:ctl.signal,ocrPdf:$('ocr').checked,maxOcr:150};
+  try{
+    if(!files.length){const lp=parse(pasted);if(lp.length){busy=null;D={name,qs:lp,keys:[],units:[],unitTotal:0};GT=null;return finishUnits()}}
+    const c=await collect(files,o);if(pasted)c.text=pasted+'\n\n'+c.text;
+    const units=chunks(c.text,isApi()?9000:6000).filter(x=>x.trim().length>20).map(t=>({k:'ext',p:EXTRACT(t)}));
+    for(const a of c.attach)units.push({k:'ext',p:EXTRACT_ATT(a),att:a});
+    if(!units.length)throw{message:'Không đọc được nội dung nào từ các tệp đã chọn.'};
+    busy=null;D={name,qs:[],keys:[],units,unitTotal:units.length};GT=null;saveDraft();runUnits();
+  }catch(e){busy=null;log(e?.code==='cancelled'?'Đã dừng.':e?.message||'Có lỗi xảy ra.',e?.code!=='cancelled')}
+}
+async function startFill(mode){
+  if(busy||!D)return;askClose();
+  if(mode==='gt'){
+    if(gtFiles.length){const ctl=busy=new AbortController();if(view!=='review')review();
+      try{const c=await collect(gtFiles,{signal:ctl.signal,maxOcr:300});GT=buildGT(c.text);GT.attach=c.attach;GT.names=gtFiles.map(f=>f.name).join(', ');gtFiles=[];busy=null}
+      catch(e){busy=null;return log(e?.code==='cancelled'?'Đã dừng.':e?.message||'Không đọc được giáo trình.',1)}}
+    if(!GT)return log('Bạn chọn tệp giáo trình trước đã.',1);
+  }
+  const tg=D.qs.map((q,i)=>({...q,i})).filter(q=>q.ans==null||!q.exp),B=isApi()?6:12,units=[];
+  const att=mode==='gt'&&GT.attach?.length?GT.attach.map(a=>a.name).join(', '):'';
+  for(let k=0;k<tg.length;k+=B){const b=tg.slice(k,k+B);units.push({k:'fill',mode,web:mode==='web',ids:b.map(x=>x.i),p:FILL(mode,mode==='gt'?excerpts(b,isApi()?10:6):'',b,att),att:att?{name:att,note:'giáo trình'}:null})}
+  D.units=units;D.unitTotal=units.length;saveDraft();
+  if(!units.length)return review();runUnits();
+}
+
+/* ================= Hộp thoại hỏi cách bổ sung ================= */
+const gapTitle=(a,e)=>`Đề còn ${a?`${a} câu thiếu đáp án`:''}${a&&e?' và ':''}${e?`${e} câu thiếu giải thích`:''}`;
+const choiceHTML=()=>`<p>Bạn muốn bổ sung bằng cách nào? Mọi câu phải có đáp án và giải thích mới lưu được. Đang dùng AI: ${esc(aiLabel())}.</p><div class="choice">
+  <div class="ch"><b>Gửi giáo trình</b><span>AI tìm nội dung liên quan trong giáo trình rồi chọn đáp án và giải thích theo giáo trình.</span>
+  <span class="row" style="margin-top:10px"><button class="pri" data-act="pickGT">Chọn tệp giáo trình</button><button data-act="pickGTimg">Ảnh giáo trình</button></span><span class="gtl"></span>
+  ${GT?`<button style="margin-top:8px" data-act="useGT">Dùng lại giáo trình đã gửi</button>`:''}</div>
+  <button class="ch" data-act="webSolve"><b>AI tra cứu trên mạng</b><span>AI tìm nguồn uy tín trên mạng để chọn đáp án và giải thích, kèm đường dẫn nguồn.${isApi()&&!PROV[AI.prov]?.web?' Hãng AI bạn chọn không tra cứu web được nên sẽ trả lời bằng kiến thức của nó.':''}</span></button></div>`;
+function showGT(){for(const el of document.querySelectorAll('.gtl'))el.innerHTML=gtFiles.length?`<ul class="fl">${fileList(gtFiles,'ungt')}</ul><button class="pri" data-act="useGTfiles">Tìm đáp án theo ${gtFiles.length} tệp giáo trình</button>`:''}
+function askOpen(){const g=gaps();ask.innerHTML=`<div><h3>${gapTitle(g.a,g.e)}</h3>${choiceHTML()}<div class="row"><button class="ghost" data-act="askClose">Để sau, tôi tự sửa</button></div></div>`;ask.hidden=false;showGT()}
+function askClose(){ask.hidden=true;ask.innerHTML=''}
+for(const id of['gtpick','gtpickImg'])$(id).addEventListener('change',e=>{addFiles(gtFiles,e.target.files);e.target.value='';showGT()});
+
+/* ================= Xem lại đề trước khi lưu ================= */
+const SRC={de:'',gt:'<span class="tag gt">Theo giáo trình</span>',web:'<span class="tag ai">AI tra cứu</span>',ai:'<span class="tag ai">AI tự giải</span>',sua:'<span class="tag">Người gửi chọn</span>'};
+function review(){
+  if(!D)return home();view='review';const qs=D.qs,g=gaps(),fromDe=qs.filter(q=>q.ans!=null&&q.src==='de').length;
+  app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ (bản nháp được giữ lại)</button><h2>${esc(D.name)}</h2>
+  ${D.units?.length?`<div class="warn">Còn ${D.units.length} phần AI chưa xử lý xong. <button class="pri" data-act="resume">Tiếp tục</button> <button class="ghost" data-act="dropUnits">Bỏ các phần này</button></div>`:''}
+  <div class="stats"><div><b>${qs.length}</b><span>câu đọc được</span></div><div><b>${fromDe}</b><span>có đáp án trong đề</span></div><div><b>${g.a}</b><span>thiếu đáp án</span></div><div><b>${g.e}</b><span>thiếu giải thích</span></div></div>
+  ${(g.a||g.e)&&!D.units?.length?`<div class="fill"><h3>${gapTitle(g.a,g.e)}</h3>${choiceHTML()}<div class="row"><button data-act="stop">Dừng</button></div></div>`:''}
+  <div class="log" id="log"></div>
+  ${qs.map((q,i)=>`<div class="rq"><div class="qn">Câu ${i+1} ${SRC[q.src]||''}${q.ans==null?'<span class="tag no">Chưa có đáp án</span>':''}</div><p class="q">${esc(q.q)}</p>
+  ${q.opts.map((o,k)=>`<button class="opt ${q.ans===k?'ok':''}" data-act="setAns" data-v="${i}|${k}"><b>${L[k]}</b><span>${esc(o)}</span></button>`).join('')}
+  ${q.warn?`<div class="warn">Lưu ý của AI: ${esc(q.warn)}</div>`:''}${safeUrl(q.ref)?`<p class="meta">Nguồn: <a href="${esc(q.ref)}" target="_blank" rel="noopener">${esc(q.ref)}</a></p>`:''}
+  <label class="f">Giải thích<textarea class="ex" data-exp="${i}" rows="3" placeholder="Bắt buộc">${esc(q.exp)}</textarea></label>
+  <button class="ghost" data-act="rmQ" data-v="${i}">Bỏ câu này</button></div>`).join('')}
+  <div class="sticky row"><button class="pri" id="pub" data-act="publish">Lưu và chia sẻ cho mọi người</button><span class="muted" id="rd"></span></div></section>`;
+  showGT();updReady();
+}
+function updReady(){const b=$('pub');if(!b)return;const left=D.qs.filter(q=>q.ans==null||!String(q.exp).trim()).length;b.disabled=!!left||!D.qs.length;$('rd').textContent=left?`Còn ${left} câu thiếu đáp án hoặc giải thích`:''}
+app.addEventListener('input',e=>{const i=e.target.dataset?.exp;if(i!=null&&D?.qs[i]){D.qs[i].exp=e.target.value;saveDraft();updReady()}});
+async function publish(b){
+  if(!D||busy)return;b.disabled=true;log('Đang lưu…');
+  try{
+    const id=newId('b'),qs=plain(D.qs.map(q=>({q:q.q,opts:q.opts,ans:q.ans,exp:String(q.exp).trim(),src:q.src||'de',...(q.warn?{warn:q.warn}:{}),...(safeUrl(q.ref)?{ref:q.ref}:{})}))),P=40,parts=Math.ceil(qs.length/P);
+    for(let k=0;k<parts;k++){log(`Đang lưu phần ${k+1}/${parts}…`);await setDoc(doc(fs,'banks',id,'parts','p'+k),{k,by:me.uid,qs:qs.slice(k*P,k*P+P)})}
+    await setDoc(doc(fs,'banks',id),{id,name:D.name,by:me.uid,byName:me.displayName||me.email,t:Date.now(),n:qs.length,nAI:qs.filter(q=>q.src==='ai'||q.src==='web').length,parts});
+    QS[id]=qs;D=null;saveDraft();home();
+  }catch(e){b.disabled=false;log('Chưa lưu được: '+(e?.message||'bạn thử lại.'),1)}
+}
+
+/* ================= Cài đặt AI ================= */
+function aiView(){
+  view='ai';const c={prov:'gemini',...AI};
+  app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>Cài đặt AI</h2>
+  <p class="muted">Chỉ áp dụng trên máy này. Mỗi người tự chọn AI của mình.</p>
+  <label class="o2"><input type="radio" name="am" value="manual" ${c.mode!=='api'?'checked':''}><span><b>Sao chép và dán (dùng được với mọi AI)</b>Web tạo sẵn yêu cầu, bạn dán vào ChatGPT, Gemini, Claude, Copilot, DeepSeek… (bản miễn phí hay bản Pro đều được) rồi dán câu trả lời ngược lại. Không cần khoá API, không tốn thêm tiền.</span></label>
+  <label class="o2"><input type="radio" name="am" value="api" ${c.mode==='api'?'checked':''}><span><b>Tự động bằng khoá API</b>Web gọi thẳng AI, không phải sao chép. Cần khoá API của hãng AI. Lưu ý: gói Pro (ChatGPT Plus, Claude Pro, Gemini Pro) không kèm khoá API, khoá API đăng ký và tính tiền riêng.</span></label>
+  <div id="apibox" ${c.mode==='api'?'':'hidden'}>
+  <label class="f">Hãng AI<select id="prov">${Object.entries(PROV).map(([k,v])=>`<option value="${k}" ${c.prov===k?'selected':''}>${esc(v.n)}</option>`).join('')}</select></label>
+  <p class="meta" id="pnote"></p>
+  <label class="f" id="basebox">Địa chỉ API<select id="preset"><option value="">Chọn nhanh…</option>${PRESETS.map(([n,u])=>`<option value="${u}">${n}</option>`).join('')}</select><input id="base" placeholder="https://…/v1" value="${esc(c.base||'')}"></label>
+  <label class="f">Khoá API<input id="key" type="password" autocomplete="off" value="${esc(c.key||'')}" placeholder="Dán khoá API"></label>
+  <div class="row" style="margin-top:6px"><button data-act="loadModels">Kiểm tra khoá và tải danh sách mô hình</button></div>
+  <label class="f">Mô hình<input id="model" list="mlist" value="${esc(c.model||'')}" placeholder="Bấm kiểm tra khoá để chọn"><datalist id="mlist"></datalist></label>
+  <p class="note">Khoá API chỉ lưu trong trình duyệt của máy này, không gửi lên máy chủ của web. Đừng dùng chế độ này trên máy dùng chung.</p></div>
+  <div class="row"><button class="pri" data-act="saveAI">Lưu</button>${c.key?'<button class="ghost" data-act="clearKey">Xoá khoá khỏi máy này</button>':''}</div><div class="log" id="log"></div></section>`;
+  const upd=()=>{const p=$('prov').value;$('basebox').hidden=p!=='compat';const v=PROV[p];$('pnote').innerHTML=`${esc(v.note)}${v.key?` Lấy khoá tại <a href="${v.key}" target="_blank" rel="noopener">${v.key.replace('https://','')}</a>.`:''}`};
+  $('prov').addEventListener('change',()=>{$('model').value='';$('mlist').innerHTML='';upd()});upd();
+  $('preset').addEventListener('change',e=>{if(e.target.value)$('base').value=e.target.value});
+  for(const r of app.querySelectorAll('input[name=am]'))r.addEventListener('change',e=>$('apibox').hidden=e.target.value!=='api');
+}
+const readAIForm=()=>({mode:app.querySelector('input[name=am]:checked').value,prov:$('prov').value,base:$('base').value.trim(),key:$('key').value.trim(),model:$('model').value.trim()});
+
+/* ================= Quản lý người dùng (chủ web) ================= */
+async function adminView(){
+  view='admin';app.innerHTML='<p class="muted">Đang tải…</p>';
+  let rq=[],al=[];try{rq=(await getDocs(collection(fs,'requests'))).docs.map(d=>({uid:d.id,...d.data()}));al=(await getDocs(collection(fs,'allow'))).docs.map(d=>({email:d.id,...d.data()}))}catch(e){app.innerHTML=`<p class="log err">Không tải được: ${esc(e.message)}</p>`;return}
+  rq.sort((a,b)=>(b.t||0)-(a.t||0));al.sort((a,b)=>a.email.localeCompare(b.email));
+  app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>Quản lý người dùng</h2>
+  <h3 style="margin-top:20px">Yêu cầu chờ duyệt (${rq.length})</h3>
+  ${rq.length?`<ul class="ulist">${rq.map(r=>`<li><span>${esc(r.name||'')}<small>${esc(r.email)} · ${new Date(r.t||0).toLocaleString('vi-VN')}</small></span><span><button class="pri" data-act="approve" data-v="${esc(r.uid)}">Đồng ý</button> <button class="ghost" data-act="reject" data-v="${esc(r.uid)}">Từ chối</button></span></li>`).join('')}</ul>`:'<p class="muted">Không có yêu cầu nào.</p>'}
+  <h3 style="margin-top:24px">Người được phép (${al.length})</h3>
+  <div class="row" style="margin-top:8px"><input id="addEmail" type="email" placeholder="email@gmail.com" style="flex:1;min-width:200px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)"><button class="pri" data-act="addEmail">Thêm</button></div>
+  <ul class="ulist">${al.map(a=>`<li><span>${esc(a.name||a.email)}<small>${esc(a.email)}</small></span><button class="ghost" data-act="unallow" data-v="${esc(a.email)}">Xoá quyền</button></li>`).join('')}</ul>
+  <div class="log" id="log"></div></section>`;
+  act._rq=rq;
+}
+
+/* ================= Trang chủ ================= */
+function home(){
+  view='home';stop();run=null;askClose();
+  app.innerHTML=`<div class="top"><div><h1>Ôn trắc nghiệm</h1><p class="muted">Ngân hàng đề dùng chung, câu nào cũng có đáp án và giải thích.</p></div>
+  <div class="who">${esc(me.displayName||me.email)}${owner?' · chủ web':''}</div></div>
+  <div class="tools"><button data-act="aiView">Cài đặt AI</button>${owner?'<button data-act="admin">Quản lý người dùng</button>':''}<button class="ghost" data-act="logout">Đăng xuất</button></div>
+  <button class="add pri" data-act="upload">+ Gửi ngân hàng đề</button>
+  ${D?`<p class="note">Bạn có bản nháp “${esc(D.name)}” (${D.qs.length} câu) chưa lưu. <button data-act="review">Mở lại</button></p>`:''}
+  ${BANKS.map(card).join('')||'<div class="empty">Chưa có ai gửi ngân hàng đề.</div>'}`;
+}
+function card(b){
+  const p=prog(b.id),w=Object.values(p.wrong).filter(v=>v>0).length,h=p.hist,last=h[h.length-1];
+  const bars=h.slice(-12).map(x=>{const r=x.n?x.s/x.n*100:0;return`<i class="${r<50?'lo':''}" style="height:${Math.max(6,r)}%"></i>`}).join('');
+  return`<article class="set"><div><h3>${esc(b.name)}${b.nAI?`<span class="tag ai">${+b.nAI} câu AI giải</span>`:''}</h3></div>
+  <div class="hist" aria-hidden="true">${bars}</div>
+  <p class="meta">${+b.n} câu · gửi bởi ${b.by===me.uid?'bạn':esc(b.byName||'một thành viên')} · ${w} câu hay sai · ${last?`lần gần nhất ${last.s}/${last.n}`:'chưa làm'}</p>
+  <div class="acts"><button class="pri" data-act="setup" data-v="${esc(b.id)}|practice">Luyện tập</button><button data-act="setup" data-v="${esc(b.id)}|exam">Thi thử</button>
+  <button data-act="setup" data-v="${esc(b.id)}|wrong" ${w?'':'disabled'}>Ôn câu sai (${w})</button>
+  ${b.by===me.uid||owner?`<button class="ghost" data-act="del" data-v="${esc(b.id)}">Xoá</button>`:''}</div></article>`;
+}
+
+/* ================= Làm bài ================= */
+async function loadQs(id){if(QS[id])return QS[id];const s=await getDocs(collection(fs,'banks',id,'parts'));QS[id]=s.docs.map(x=>x.data()).sort((a,b)=>a.k-b.k).flatMap(x=>x.qs||[]);return QS[id]}
+function saveProg(id){const p=prog(id);setDoc(doc(fs,'users',me.uid,'prog',id),{bid:id,wrong:p.wrong,hist:p.hist}).catch(()=>{})}
+const MODES={practice:['Luyện tập','Chọn là biết đúng sai ngay, kèm giải thích.'],exam:['Thi thử','Tính giờ, nộp bài mới chấm điểm.'],wrong:['Ôn câu sai','Chỉ những câu bạn từng làm sai. Làm đúng thì câu đó rời khỏi danh sách.']};
+async function setupView(id,mode){
+  const b=BANKS.find(x=>x.id===id);if(!b)return home();app.innerHTML='<p class="muted">Đang tải câu hỏi…</p>';
+  try{await loadQs(id)}catch(e){app.innerHTML='<p class="log err">Không tải được bộ đề.</p><button data-act="home">← Trang chủ</button>';return}
+  view='setup';const pool=mode==='wrong'?wrongIdx(id):QS[id].map((_,i)=>i);setup={id,mode,pool};const n=mode==='exam'?Math.min(40,pool.length):pool.length;
+  app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${MODES[mode][0]}</h2>
+  <p class="muted">${esc(b.name)} · ${pool.length} câu. ${MODES[mode][1]}</p>
+  <label class="f">Số câu<input id="n" type="number" inputmode="numeric" min="1" max="${pool.length}" value="${n}"></label>
+  ${mode==='exam'?`<label class="f">Thời gian (phút)<input id="t" type="number" inputmode="numeric" min="1" value="${Math.max(1,Math.round(n*1.2))}"></label>`:''}
+  <label class="ck"><input type="checkbox" id="sq" checked><span>Xáo trộn thứ tự câu</span></label>
+  <label class="ck"><input type="checkbox" id="so"><span>Xáo trộn thứ tự đáp án<small>Nên tắt nếu có phương án kiểu “Cả A và B đều đúng”.</small></span></label>
+  <div class="row"><button class="pri" data-act="start">Bắt đầu</button></div></section>`;
+}
+function start(list,mode,id,so,limit){
+  const qs=QS[id];stop();run={id,mode,list,ord:list.map(qi=>{const k=[...qs[qi].opts.keys()];return so?shuffle(k):k}),picks:Array(list.length).fill(null),cur:0,t0:Date.now()};
+  if(limit){run.end=Date.now()+limit*1000;tick=setInterval(timer,1000)}quiz();
+}
+function timer(){const el=$('tm');if(!run)return stop();const r=Math.max(0,Math.round((run.end-Date.now())/1000));
+  if(el){el.textContent=`${Math.floor(r/60)}:${String(r%60).padStart(2,'0')}`;el.classList.toggle('low',r<60)}if(!r)finish()}
+const srcNote=q=>(q.src==='ai'?'<small>Đáp án do AI tự giải, nên đối chiếu giáo trình.</small>':q.src==='web'?'<small>Đáp án do AI tra cứu trên mạng, nên đối chiếu giáo trình.</small>':q.src==='gt'?'<small style="color:var(--ok)">Theo giáo trình người gửi cung cấp.</small>':'')+(safeUrl(q.ref)?`<small>Nguồn: <a href="${esc(q.ref)}" target="_blank" rel="noopener">${esc(q.ref)}</a></small>`:'');
+function quiz(){
+  view='quiz';const qs=QS[run.id],n=run.list.length,i=run.cur,q=qs[run.list[i]],ord=run.ord[i],p=run.picks[i];
+  const ex=run.mode==='exam',show=!ex&&p!==null,done=run.picks.filter(x=>x!==null).length,right=run.list.filter((qi,k)=>run.picks[k]===qs[qi].ans).length;
+  const opts=ord.map((oi,k)=>{let c='';if(show){if(oi===q.ans)c='ok';else if(oi===p)c='no'}else if(p===oi)c='sel';
+    return`<button class="opt ${c}" data-act="pick" data-v="${oi}" ${show?'disabled':''}><b>${L[k]}</b><span>${esc(q.opts[oi])}</span></button>`}).join('');
+  const fb=show?`<div class="fb ${p===q.ans?'good':'bad'}">${p===q.ans?'Chính xác.':`Chưa đúng. Đáp án đúng là ${L[ord.indexOf(q.ans)]}.`}<p>${esc(q.exp)}</p>${srcNote(q)}${q.warn?`<small>Lưu ý: ${esc(q.warn)}</small>`:''}</div>`:'';
+  const sheet=run.list.map((qi,k)=>{const pk=run.picks[k];let c=k===i?'cur ':'';if(pk!==null)c+=ex?'f':(pk===qs[qi].ans?'ok':'no');return`<button class="bb ${c}" data-act="go" data-v="${k}" aria-label="Câu ${k+1}">${k+1}</button>`}).join('');
+  app.innerHTML=`<div class="bar"><button class="back" data-act="quit">✕ ${ex?'Thoát':'Kết thúc'}</button><span>${ex?`Đã làm ${done}/${n}`:`Đúng ${right}/${done}`}</span>${ex?'<span class="tm" id="tm"></span>':''}</div>
+  <div class="prog"><i style="width:${done/n*100}%"></i></div><div class="qn">Câu ${i+1} / ${n}</div><p class="q">${esc(q.q)}</p>${opts}${fb}
+  <div class="nav"><button data-act="prev" ${i?'':'disabled'}>← Trước</button>${i===n-1?`<button class="pri" data-act="submit">${ex?'Nộp bài':'Xem kết quả'}</button>`:`<button class="pri" data-act="next">Câu tiếp →</button>`}</div>
+  <div class="sheet"><h4>${ex?'Phiếu trả lời':'Tiến độ'}</h4><div class="grid">${sheet}</div>${ex?'<div class="row"><button data-act="submit">Nộp bài</button></div>':''}
+  <p class="keys">Phím tắt: A–${L[ord.length-1]} hoặc 1–${ord.length} để chọn, Enter hoặc → để sang câu, ← để quay lại.</p></div>`;
+  if(ex)timer();
+}
+function finish(){
+  if(!run)return;stop();const qs=QS[run.id],p=prog(run.id),ex=run.mode==='exam';let ok=0,n=0;const miss=[];
+  run.list.forEach((qi,k)=>{const pk=run.picks[k];if(pk===null&&!ex)return;n++;if(pk===qs[qi].ans){ok++;if(run.mode==='wrong')delete p.wrong[qi]}else{p.wrong[qi]=(p.wrong[qi]||0)+1;miss.push(k)}});
+  if(!n){run=null;return home()}
+  p.hist.push({s:ok,n,d:Date.now(),m:run.mode});p.hist=p.hist.slice(-30);saveProg(run.id);const r=run;run=null;result(r,ok,n,miss);
+}
+function result(r,ok,n,miss){
+  view='result';const qs=QS[r.id],b=BANKS.find(x=>x.id===r.id),pct=Math.round(ok/n*100),sec=Math.round((Date.now()-r.t0)/1000);redo={id:r.id,list:miss.map(k=>r.list[k])};
+  const items=miss.map(k=>{const q=qs[r.list[k]],o=r.ord[k],p=r.picks[k];return`<div class="rv"><div class="qn">Câu ${k+1} ${SRC[q.src]||''}</div><p class="q">${esc(q.q)}</p>
+    <p class="you">Bạn chọn: ${p===null?'(bỏ trống)':`${L[o.indexOf(p)]}. ${esc(q.opts[p])}`}</p><p class="ans">Đáp án: ${L[o.indexOf(q.ans)]}. ${esc(q.opts[q.ans])}</p><p class="muted">${esc(q.exp)}</p></div>`}).join('');
+  app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${esc(b?.name||'')}</h2>
+  <div class="score"><b class="${pct<50?'lo':''}">${ok}/${n}</b><span>${pct}% · điểm ${(ok/n*10).toFixed(1).replace('.',',')}/10</span></div>
+  <p class="muted">${MODES[r.mode][0]} · ${Math.floor(sec/60)} phút ${sec%60} giây</p>
+  <div class="row">${miss.length?`<button class="pri" data-act="redo">Làm lại ${miss.length} câu sai</button>`:''}<button data-act="home">Về trang chủ</button></div>
+  ${miss.length?`<h3 style="margin-top:28px">Các câu sai</h3>${items}`:'<p style="margin-top:24px;font-weight:600">Đúng hết, tuyệt vời.</p>'}</section>`;
+}
+
+/* ================= Đăng nhập và quyền ================= */
+function loginView(msg){
+  view='login';app.innerHTML=`<section class="panel" style="text-align:center;padding-top:10vh"><h1 style="font-size:clamp(32px,6vw,44px)">Ôn trắc nghiệm</h1>
+  <p class="muted">Web chỉ dành cho người được chủ web cho phép. Đăng nhập bằng tài khoản Google để tiếp tục.</p>
+  <div class="row" style="justify-content:center"><button class="pri" data-act="login">Đăng nhập bằng Google</button></div><div class="log ${msg?'err':''}" id="log">${esc(msg||'')}</div></section>`;
+}
+async function noAccessView(){
+  view='noaccess';let sent=null;try{const s=await getDoc(doc(fs,'requests',me.uid));if(s.exists())sent=s.data()}catch(e){}
+  app.innerHTML=`<section class="panel" style="padding-top:8vh"><h2>Bạn chưa có quyền dùng web</h2>
+  <p>Tài khoản <b>${esc(me.email)}</b> chưa được chủ web cho phép.</p>
+  ${sent?`<p class="note">Đã gửi yêu cầu lúc ${new Date(sent.t).toLocaleString('vi-VN')}. Chờ chủ web đồng ý rồi bấm “Kiểm tra lại”.</p>`:'<p>Gửi yêu cầu để chủ web duyệt.</p>'}
+  <div class="row">${sent?'':'<button class="pri" data-act="request">Gửi yêu cầu cấp quyền</button>'}<button data-act="recheck">Kiểm tra lại</button><button class="ghost" data-act="logout">Đăng xuất, dùng tài khoản khác</button></div><div class="log" id="log"></div></section>`;
+}
+async function enter(){
+  owner=false;allowed=false;
+  try{await getDocs(collection(fs,'allow'));owner=true}catch(e){}
+  if(!owner)try{allowed=(await getDoc(doc(fs,'allow',me.email.toLowerCase()))).exists()}catch(e){}
+  if(!owner&&!allowed)return noAccessView();
+  app.innerHTML='<p class="muted">Đang tải…</p>';
+  try{const s=await getDocs(collection(fs,'users',me.uid,'prog'));PROG={};s.docs.forEach(d=>{const v=d.data();if(v.bid)PROG[v.bid]={wrong:v.wrong||{},hist:v.hist||[]}})}catch(e){}
+  unsubBanks?.();let first=true;
+  unsubBanks=onSnapshot(collection(fs,'banks'),sn=>{BANKS=sn.docs.map(d=>d.data()).filter(b=>b.id&&b.n).sort((a,b)=>(b.t||0)-(a.t||0));
+    for(const k of Object.keys(QS))if(!BANKS.some(b=>b.id===k))delete QS[k];if(first||view==='home'){first=false;home()}},
+    e=>{app.innerHTML=`<p class="log err">Không tải được danh sách đề: ${esc(e.message)}</p>`});
+}
+
+/* ================= Sự kiện ================= */
+const act={
+  login:async()=>{const p=new GoogleAuthProvider();try{await signInWithPopup(auth,p)}catch(e){const c=e.code||'';if(/popup-blocked|operation-not-supported/.test(c))return signInWithRedirect(auth,p);if(!/closed-by-user|cancelled-popup/.test(c))log('Đăng nhập lỗi: '+e.message,1)}},
+  logout:()=>{unsubBanks?.();unsubBanks=null;signOut(auth)},
+  request:async()=>{try{await setDoc(doc(fs,'requests',me.uid),{email:me.email.toLowerCase(),name:me.displayName||'',t:Date.now()});noAccessView()}catch(e){log('Không gửi được: '+e.message,1)}},
+  recheck:()=>enter(),
+  admin:()=>adminView(),
+  approve:async v=>{const r=act._rq.find(x=>x.uid===v);if(!r)return;try{await setDoc(doc(fs,'allow',r.email.toLowerCase()),{name:r.name||'',t:Date.now()});await deleteDoc(doc(fs,'requests',v));adminView()}catch(e){log(e.message,1)}},
+  reject:(v,b)=>arm(b,'Bấm lại để từ chối',async()=>{try{await deleteDoc(doc(fs,'requests',v));adminView()}catch(e){log(e.message,1)}}),
+  addEmail:async()=>{const e=$('addEmail').value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))return log('Email chưa đúng.',1);try{await setDoc(doc(fs,'allow',e),{name:'',t:Date.now()});adminView()}catch(x){log(x.message,1)}},
+  unallow:(v,b)=>arm(b,'Bấm lại để xoá quyền',async()=>{try{await deleteDoc(doc(fs,'allow',v));adminView()}catch(e){log(e.message,1)}}),
+  aiView:()=>aiView(),
+  loadModels:async(v,b)=>{const c=readAIForm();if(!c.key)return log('Bạn dán khoá API trước đã.',1);if(c.prov==='compat'&&!c.base)return log('Bạn nhập địa chỉ API trước đã.',1);
+    b.disabled=true;log('Đang kiểm tra…');try{const ids=await listModels(c);$('mlist').innerHTML=ids.map(x=>`<option value="${esc(x)}">`).join('');if(!$('model').value)$('model').value=pickDefault(c.prov,ids)||'';log(`Khoá hợp lệ, có ${ids.length} mô hình. Gõ vào ô Mô hình để chọn mô hình khác.`)}catch(e){log(e.message,1)}b.disabled=false},
+  saveAI:()=>{const c=readAIForm();if(c.mode==='api'&&(!c.key||!c.model))return log('Cần khoá API và tên mô hình. Bấm “Kiểm tra khoá” để chọn mô hình.',1);AI=c;lsSet('tn-ai',AI);D?review():home()},
+  clearKey:()=>{AI={mode:'manual'};lsSet('tn-ai',AI);aiView()},
+  home:()=>home(),upload:()=>uploadView(),review:()=>review(),readBank:()=>readBank(),
+  stop:()=>{busy?.abort()},publish:(v,b)=>publish(b),resume:()=>runUnits(),
+  dropUnits:(v,b)=>arm(b,'Bấm lại để bỏ',()=>{D.units=[];saveDraft();finishUnits()}),
+  dropDraft:(v,b)=>arm(b,'Bấm lại để bỏ bản nháp',()=>{D=null;saveDraft();uploadView()}),
+  copyP:(v,b)=>copyText(D.units[0].p,b),
+  applyManual:()=>{const t=$('ma').value.trim();if(!t)return log('Bạn dán câu trả lời của AI vào ô trước đã.',1);
+    try{const u=D.units[0],n=applyUnit(u,pj(t));if(!n)return log(u.k==='ext'?'Không thấy câu hỏi nào trong câu trả lời. Bạn kiểm tra đã dán đủ chưa.':'Câu trả lời không khớp với các câu của phần này. Bạn kiểm tra đã dán đúng chưa.',1);
+      D.units.shift();saveDraft();D.units.length?manualView():finishUnits()}catch(e){log(e.message,1)}},
+  skipUnit:(v,b)=>arm(b,'Bấm lại để bỏ qua',()=>{D.units.shift();saveDraft();D.units.length?manualView():finishUnits()}),
+  pickGT:()=>{if(!busy)$('gtpick').click()},pickGTimg:()=>{if(!busy)$('gtpickImg').click()},
+  ungt:v=>{gtFiles.splice(+v,1);showGT()},useGTfiles:()=>startFill('gt'),useGT:()=>startFill('gt'),webSolve:()=>startFill('web'),askClose:()=>askClose(),
+  setAns:v=>{const[i,k]=v.split('|').map(Number),q=D.qs[i];if(q.ans!==k){q.ans=k;q.src='sua';delete q.warn;delete q.ref}saveDraft();review()},
+  rmQ:(v,b)=>arm(b,'Bấm lại để bỏ',()=>{D.qs.splice(+v,1);saveDraft();review()}),
+  setup:v=>{const[id,m]=v.split('|');setupView(id,m)},
+  start:()=>{const s=setup,max=s.pool.length;if(!max)return;const n=Math.min(max,Math.max(1,parseInt($('n').value)||max));let list=[...s.pool];if($('sq').checked)shuffle(list);
+    start(list.slice(0,n),s.mode,s.id,$('so').checked,s.mode==='exam'?Math.max(1,parseInt($('t').value)||n)*60:0)},
+  pick:v=>{if(run.mode!=='exam'&&run.picks[run.cur]!==null)return;run.picks[run.cur]=+v;quiz()},
+  next:()=>{if(run.cur<run.list.length-1){run.cur++;quiz()}},prev:()=>{if(run.cur){run.cur--;quiz()}},go:v=>{run.cur=+v;quiz()},
+  submit:(v,b)=>{if(run.mode==='exam'){const left=run.picks.filter(x=>x===null).length;if(left)return arm(b,`Còn ${left} câu trống, bấm lại để nộp`,finish)}finish()},
+  quit:(v,b)=>run.mode==='exam'?arm(b,'Bấm lại để thoát (không lưu)',()=>{run=null;home()}):finish(),
+  redo:()=>{if(redo&&QS[redo.id])start(redo.list,'practice',redo.id,false,0)},
+  del:(v,b)=>arm(b,'Bấm lại để xoá cho mọi người',async()=>{const bk=BANKS.find(x=>x.id===v);if(!bk)return;
+    try{for(let k=0;k<(bk.parts||1);k++)await deleteDoc(doc(fs,'banks',v,'parts','p'+k));await deleteDoc(doc(fs,'banks',v))}catch(e){alertBox('Không xoá được: '+e.message)}})
+};
+function alertBox(t){const p=document.createElement('p');p.className='log err';p.textContent=t;app.prepend(p);setTimeout(()=>p.remove(),5000)}
+const onAct=e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const f=act[b.dataset.act];if(f)f(b.dataset.v,b)};
+app.addEventListener('click',onAct);
+ask.addEventListener('click',e=>{if(e.target===ask)return askClose();onAct(e)});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!ask.hidden)return askClose();
+  if(view!=='quiz'||!run||e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))return;
+  const ord=run.ord[run.cur],k=e.key.toUpperCase();let i=L.indexOf(k);if(i<0&&/^[1-8]$/.test(k))i=+k-1;
+  if(k.length===1&&i>=0&&i<ord.length){e.preventDefault();act.pick(String(ord[i]))}
+  else if(e.key==='Enter'||e.key==='ArrowRight'){e.preventDefault();if(run.cur<run.list.length-1)act.next();else if(run.mode!=='exam')finish()}
+  else if(e.key==='ArrowLeft'){e.preventDefault();act.prev()}
+});
+
+/* ================= Khởi động ================= */
+if(!configured){
+  app.innerHTML=`<section class="panel"><h2>Web chưa được cấu hình</h2><p>Mở tệp <b>config.js</b> và dán cấu hình Firebase của bạn vào, theo hướng dẫn trong tệp HUONG-DAN.md.</p></section>`;
+}else{
+  getRedirectResult(auth).catch(e=>loginView('Đăng nhập lỗi: '+e.message));
+  onAuthStateChanged(auth,u=>{me=u;if(!u){unsubBanks?.();unsubBanks=null;BANKS=[];return loginView()}enter()});
+}
+</script>
+</body>
+</html>
