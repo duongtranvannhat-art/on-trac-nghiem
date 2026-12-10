@@ -392,23 +392,23 @@ function chunks(text,max){
 const EXT_RULES=`Quy tắc:
 - "q": nguyên văn câu hỏi, bỏ nhãn "Câu 1:" ở đầu. "opts": nguyên văn từng phương án theo thứ tự, bỏ nhãn "A." ở đầu.
 - "ans": chữ cái của đáp án đúng ("A", "B", "C"…) CHỈ KHI tài liệu cho biết: dòng "Đáp án", dấu *, [ĐÚNG], hoặc chỉ một phương án được đánh dấu khác các phương án còn lại: chữ màu hoặc tô nền {TÔ MÀU}...{/TÔ MÀU}, in đậm **...**, gạch chân __...__, khoanh tròn, dấu ✓/(x). Bỏ các ký hiệu đánh dấu này khỏi nội dung phương án. Không cho biết thì null. Tuyệt đối không tự đoán.
-- "exp": lời giải thích nếu tài liệu có, không có thì null.
+- "exp": lời giải thích/lời giải của câu đó NẾU tài liệu có (thường ghi sau "Giải thích", "Lời giải", "Hướng dẫn", "Gợi ý", "Vì", "Do", "Căn cứ", hoặc đoạn văn ngay sau đáp án), chép nguyên văn; không có thì null. Không tự viết giải thích.
 - "n": số thứ tự câu trong tài liệu nếu có, không có thì null.
 - Bỏ qua câu bị cắt dở thiếu phương án.
-- Nếu có bảng đáp án dạng "1A 2C 3B" thì đưa vào "key".
-Chỉ trả về đúng một khối JSON, không viết gì thêm: {"qs":[{"n":1,"q":"...","opts":["...","..."],"ans":"B","exp":null}],"key":[{"n":1,"ans":"A"}]}`;
+- Nếu có bảng đáp án dạng "1A 2C 3B" (có thể kèm giải thích theo số câu) thì đưa vào "key", kèm "exp" nếu có.
+Chỉ trả về đúng một khối JSON, không viết gì thêm: {"qs":[{"n":1,"q":"...","opts":["...","..."],"ans":"B","exp":null}],"key":[{"n":1,"ans":"A","exp":null}]}`;
 const EXTRACT=t=>`Dưới đây là một phần của ngân hàng câu hỏi trắc nghiệm (tiếng Việt). Trích xuất MỌI câu hỏi trắc nghiệm có đủ phương án.\n${EXT_RULES}\nVăn bản:\n<<<\n${t}\n>>>`;
 const EXTRACT_ATT=a=>`Tôi đính kèm ${a.note}${/ảnh$/.test(a.note)?'':` "${a.name}"`} của một ngân hàng câu hỏi trắc nghiệm (tiếng Việt). Đọc nội dung đính kèm và trích xuất MỌI câu hỏi trắc nghiệm có đủ phương án.\n${EXT_RULES}`;
 const FILL=(mode,ctx,items,att)=>`Bạn là giảng viên đại học chuyên ngành, cẩn thận và chính xác. Với mỗi câu hỏi trắc nghiệm tiếng Việt dưới đây:
 - Nếu "ans" là null: xác định đáp án đúng, ghi bằng chữ cái ("A", "B", "C"…).
 - Nếu "ans" đã có (đáp án theo đề): giữ nguyên "ans" đó và viết giải thích cho đáp án đó. CHỈ KHI bạn tin chắc đáp án của đề sai: ghi vào "ans" đáp án bạn cho là đúng và ghi lý do ngắn gọn vào "warn" (web sẽ hiện cả hai để người gửi chọn).
-- Viết "exp": lời giải thích tiếng Việt 2–4 câu, nêu vì sao đáp án đúng và vì sao phương án dễ nhầm là sai.
+- "exp": CHỈ viết khi câu đó có "can_giai_thich": true. Khi đó viết lời giải thích tiếng Việt 2–4 câu, nêu vì sao đáp án đúng và vì sao phương án dễ nhầm là sai. Câu có "can_giai_thich": false (đã có giải thích trong đề, ghi ở "giai_thich_co_san") thì để "exp": null, chỉ xác định đáp án nếu "ans" đang null, và chọn đáp án phù hợp với giải thích có sẵn.
 ${mode==='gt'?`Dựa trước hết vào giáo trình${att?` (tôi đính kèm: ${att})`:''}${ctx?' và các trích đoạn bên dưới':''}. Câu nào giáo trình có nội dung để xác định đáp án thì "src":"gt"; giáo trình không đề cập thì dùng kiến thức chuyên môn và đặt "src":"ai".${ctx?`\nTrích đoạn giáo trình:\n<<<\n${ctx}\n>>>`:''}`
 :`Hãy TRA CỨU TRÊN MẠNG các nguồn uy tín (giáo trình, văn bản pháp luật, chuẩn mực, tài liệu chính thức) để kiểm chứng trước khi trả lời. Đặt "src":"web" và ghi 1 đường dẫn nguồn chính vào "ref". Nếu không tra cứu được thì dùng kiến thức chuyên môn, đặt "src":"ai" và "ref":null.`}
 Giữ nguyên số "i" của từng câu như trong danh sách bên dưới, trả lời đủ mọi câu.
 Chỉ trả về đúng một khối JSON array, không viết gì thêm: [{"i":0,"ans":"B","exp":"...","src":"${mode==='gt'?'gt':'web'}","ref":null,"warn":null}]
 Câu hỏi:
-${JSON.stringify(items.map(x=>({i:x.i,q:x.q,opts:x.opts.map((o,k)=>L[k]+'. '+o),ans:x.ans==null?null:L[x.ans]})))}`;
+${JSON.stringify(items.map(x=>({i:x.i,q:x.q,opts:x.opts.map((o,k)=>L[k]+'. '+o),ans:x.ans==null?null:L[x.ans],can_giai_thich:!x.exp,...(x.exp?{giai_thich_co_san:x.exp}:{})})))}`;
 
 /* ================= Giáo trình: tìm đoạn liên quan ================= */
 const toks=s=>{const w=s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[],b=new Set();for(let i=0;i<w.length-1;i++)b.add(w[i]+' '+w[i+1]);return b};
@@ -429,12 +429,12 @@ function addExtract(r){
     if(typeof qt!=='string'||!Array.isArray(raw))continue;
     const opts=raw.map(o=>typeof o==='string'?o:o?.text??'').map(o=>String(o).trim().replace(/^[A-Ha-h]\s*[.):]\s+/,'')).filter(Boolean).slice(0,8);if(opts.length<2)continue;
     const e=x.exp??x.explanation??x.giai_thich;const num=parseInt(x.n??x.number,10);
-    D.qs.push({n:Number.isFinite(num)?num:null,q:qt.trim().replace(/^(câu|cau)\s*\d+\s*[:.)\-]?\s*/iu,''),opts,ans:ansIdx(x.ans??x.answer??x.dap_an,opts),exp:typeof e==='string'?e.trim():'',src:'de'});n++}
-  for(const k of toArr(r?.key??[],'key')){const num=parseInt(k?.n,10);if(Number.isFinite(num)&&k.ans!=null)D.keys.push({n:num,ans:String(k.ans)})}
+    D.qs.push({n:Number.isFinite(num)?num:null,q:qt.trim().replace(/^(câu|cau)\s*\d+\s*[:.)\-]?\s*/iu,''),opts,ans:ansIdx(x.ans??x.answer??x.dap_an,opts),exp:typeof e==='string'?e.trim():'',...(typeof e==='string'&&e.trim()?{expSrc:'de'}:{}),src:'de'});n++}
+  for(const k of toArr(r?.key??[],'key')){const num=parseInt(k?.n,10);if(Number.isFinite(num)&&(k.ans!=null||k.exp))D.keys.push({n:num,ans:k.ans==null?'':String(k.ans),...(typeof k.exp==='string'&&k.exp.trim()?{exp:k.exp.trim()}:{})})}
   return n;
 }
 function applyKeys(){const byN={};D.qs.forEach(q=>{if(q.n!=null)byN[q.n]=q});
-  for(const k of D.keys||[]){const q=byN[k.n];if(!q||q.ans!=null)continue;const a=ansIdx(k.ans,q.opts);if(a!=null)q.ans=a}D.keys=[]}
+  for(const k of D.keys||[]){const q=byN[k.n];if(!q)continue;if(q.ans==null){const a=ansIdx(k.ans,q.opts);if(a!=null)q.ans=a}if(!q.exp&&k.exp){q.exp=k.exp;q.expSrc='de'}}D.keys=[]}
 function applyFill(r,u){
   let n=0;const arr=toArr(r,'items').filter(x=>x&&typeof x==='object'),ids=u.ids,used=new Set();
   const raw=arr.map(x=>parseInt(x.i??x.id??x.index??x.stt,10)),uniq=new Set(raw).size===raw.length;
@@ -447,7 +447,7 @@ function applyFill(r,u){
     {const a=ansIdx(x.ans??x.answer??x.dap_an,q.opts);
      if(q.ans==null){if(a!=null){q.ans=a;q.src=['gt','web','ai'].includes(x.src)?x.src:'ai';n++}}
      else if(a!=null&&a!==q.ans){q.alt=a;q.altSrc=['gt','web','ai'].includes(x.src)?x.src:'ai'}}
-    const e=x.exp??x.explanation??x.giai_thich;if(!q.exp&&typeof e==='string'&&e.trim()){q.exp=e.trim();n++}
+    const e=x.exp??x.explanation??x.giai_thich;if(!q.exp&&typeof e==='string'&&e.trim()){q.exp=e.trim();q.expSrc=['gt','web','ai'].includes(x.src)?x.src:'ai';n++}
     if(typeof x.ref==='string'&&safeUrl(x.ref))q.ref=x.ref;
     if(typeof x.warn==='string'&&x.warn.trim()&&!/^(null|không|none)$/i.test(x.warn.trim()))q.warn=x.warn.trim()});
   return n;
@@ -653,14 +653,14 @@ function review(){
   if(!D)return home();view='review';const qs=D.qs,g=gaps(),fromDe=qs.filter(q=>q.ans!=null&&q.src==='de').length;
   app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ (bản nháp được giữ lại)</button><h2>${D.target?'Thêm câu vào: ':''}${esc(D.name)}</h2>
   ${D.units?.length?`<div class="warn">Còn ${D.units.length} phần AI chưa xử lý xong. <button class="pri" data-act="resume">Tiếp tục</button> <button class="ghost" data-act="dropUnits">Bỏ các phần này</button></div>`:''}
-  <div class="stats"><div><b>${qs.length}</b><span>câu đọc được</span></div><div><b>${fromDe}</b><span>có đáp án trong đề</span></div><div><b>${g.a}</b><span>thiếu đáp án</span></div><div><b>${g.e}</b><span>thiếu giải thích</span></div></div>
+  <div class="stats"><div><b>${qs.length}</b><span>câu đọc được</span></div><div><b>${fromDe}</b><span>có đáp án trong đề</span></div><div><b>${qs.filter(q=>q.exp&&q.expSrc==='de').length}</b><span>có giải thích trong đề</span></div><div><b>${g.a}</b><span>thiếu đáp án</span></div><div><b>${g.e}</b><span>thiếu giải thích</span></div></div>
   ${(g.a||g.e)&&!D.units?.length?`<div class="fill"><h3>${gapTitle(g.a,g.e)}</h3>${choiceHTML()}<div class="row"><button data-act="stop">Dừng</button></div></div>`:''}
   <div class="log" id="log"></div>
   ${qs.map((q,i)=>`<div class="rq"><div class="qn">Câu ${i+1} ${SRC[q.src]||''}${q.ans==null?'<span class="tag no">Chưa có đáp án</span>':''}</div><p class="q">${esc(q.q)}</p>
   ${q.opts.map((o,k)=>`<button class="opt ${q.ans===k?'ok':''}" data-act="setAns" data-v="${i}|${k}"><b>${L[k]}</b><span>${esc(o)}</span></button>`).join('')}
   ${q.alt!=null&&q.alt!==q.ans?`<div class="warn"><b>Đáp án trong đề là ${L[q.ans]}, nhưng AI cho rằng đúng là ${L[q.alt]}.</b>${q.warn?` Lý do: ${esc(q.warn)}`:''}<div class="row" style="margin-top:6px"><button data-act="useAlt" data-v="${i}">Đổi sang ${L[q.alt]}</button><button class="ghost" data-act="keepDe" data-v="${i}">Giữ ${L[q.ans]} theo đề</button></div></div>`
   :q.warn?`<div class="warn">Lưu ý của AI: ${esc(q.warn)}</div>`:''}${safeUrl(q.ref)?`<p class="meta">Nguồn: <a href="${esc(q.ref)}" target="_blank" rel="noopener">${esc(q.ref)}</a></p>`:''}
-  <label class="f">Giải thích<textarea class="ex" data-exp="${i}" rows="3" placeholder="Bắt buộc">${esc(q.exp)}</textarea></label>
+  <label class="f">Giải thích ${q.exp?(q.expSrc==='de'?'<span class="tag gt">Có sẵn trong đề</span>':q.expSrc?'<span class="tag ai">AI viết</span>':''):'<span class="tag no">Chưa có</span>'}<textarea class="ex" data-exp="${i}" rows="3" placeholder="Bắt buộc">${esc(q.exp)}</textarea></label>
   <button class="ghost" data-act="rmQ" data-v="${i}">Bỏ câu này</button></div>`).join('')}
   <div class="sticky row"><button class="pri" id="pub" data-act="publish">${D.target?`Thêm ${D.qs.length} câu vào bộ đề`:'Lưu và chia sẻ cho mọi người'}</button><span class="muted" id="rd"></span></div></section>`;
   showGT();updReady();
