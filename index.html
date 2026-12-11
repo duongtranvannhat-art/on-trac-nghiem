@@ -116,7 +116,7 @@ button.ch:hover{border-color:var(--pen);background:var(--penbg)}
 import {firebaseConfig} from './config.js';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {getFirestore,collection,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {getFirestore,collection,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,onSnapshot,addDoc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const L='ABCDEFGH',app=document.getElementById('app'),$=id=>document.getElementById(id),ask=$('ask');
 const CDN='https://cdnjs.cloudflare.com/ajax/libs/';
@@ -142,7 +142,7 @@ const prog=id=>PROG[id]||(PROG[id]={wrong:{},hist:[],seen:''});
 const isSeen=(p,i)=>(p.seen||'')[i]==='1';
 const seenCount=(p,n)=>{let c=0;for(let i=0;i<n;i++)if(isSeen(p,i))c++;return c};
 const markSeen=(p,idx,n,v='1')=>{const a=(p.seen||'').padEnd(n,'0').slice(0,n).split('');for(const i of idx)if(i<n)a[i]=v;p.seen=a.join('')};
-const wrongIdx=id=>{const p=prog(id),qs=QS[id];return Object.keys(p.wrong).filter(k=>p.wrong[k]>0&&(!qs||qs[k])).map(Number)};
+const wrongIdx=id=>{const p=prog(id),qs=QS[id];return Object.keys(p.wrong).filter(k=>p.wrong[k]>0&&(!qs||(qs[k]&&!qs[k].del))).map(Number)};
 const saveDraft=()=>lsSet('tn-draft',D);
 const gaps=()=>({a:D.qs.filter(q=>q.ans==null).length,e:D.qs.filter(q=>!q.exp).length});
 function stop(){clearInterval(tick);tick=null}
@@ -453,9 +453,33 @@ function applyFill(r,u){
   return n;
 }
 function applyUnit(u,r){return u.k==='ext'?addExtract(r):applyFill(r,u)}
-function finishUnits(){applyKeys();D.units=[];saveDraft();
+/* ===== Phát hiện câu trùng: y hệt (sau khi chuẩn hoá) hoặc gần giống ≥ 90% ===== */
+const qkey=q=>norm(q.q)+'|'+q.opts.map(norm).sort().join('|');
+const bigr=t=>new Set(norm(t).split(' ').filter(Boolean));
+const dice=(a,b)=>{if(!a.size&&!b.size)return 1;let n=0;const[x,y]=a.size<b.size?[a,b]:[b,a];for(const t of x)if(y.has(t))n++;return 2*n/(a.size+b.size)};
+const sig=q=>({k:qkey(q),qb:bigr(q.q),ob:bigr([...q.opts].map(norm).sort().join(' ')),len:norm(q.q).length});
+const simScore=(a,b)=>{if(a.k===b.k)return 1;if(Math.min(a.len,b.len)/Math.max(a.len,b.len||1)<0.7)return 0;return 0.65*dice(a.qb,b.qb)+0.35*dice(a.ob,b.ob)};
+/* Trả về các cặp [i,j,điểm] trong một danh sách (hoặc giữa 2 danh sách) có điểm ≥ ngưỡng */
+function dupPairs(A,B,th=0.85){const sa=A.map(sig),sb=B?B.map(sig):sa,out=[];
+  for(let i=0;i<sa.length;i++)for(let j=B?0:i+1;j<sb.length;j++){const sc=simScore(sa[i],sb[j]);if(sc>=th)out.push([i,j,sc])}return out}
+/* Gộp câu trùng y hệt trong bản nháp (giữ đáp án/giải thích nếu bản trùng có mà bản đầu thiếu), đánh dấu câu gần giống */
+function dedupeDraft(){
+  const seen=new Map(),keep=[];let removed=0;
+  for(const q of D.qs){const k=qkey(q),f=seen.get(k);
+    if(f){if(f.ans==null&&q.ans!=null){f.ans=q.ans;f.src=q.src}if(!f.exp&&q.exp){f.exp=q.exp;f.expSrc=q.expSrc}removed++;continue}
+    seen.set(k,q);keep.push(q)}
+  D.qs=keep;for(const q of D.qs){delete q.dupText;delete q.dupScore}
+  for(const[i,j,sc]of dupPairs(D.qs)){const q=D.qs[j];if(!q.dupText||sc>q.dupScore){q.dupText=D.qs[i].q;q.dupScore=sc;q.dupWhere='trong bản nháp này'}}
+  return removed;
+}
+async function markDupBank(){
+  if(!D?.target)return;let bank;try{bank=await loadQs(D.target)}catch(e){return}
+  const live=bank.map((q,i)=>[q,i]).filter(([q])=>!q.del),pairs=dupPairs(D.qs,live.map(x=>x[0]));
+  for(const[i,j,sc]of pairs){const q=D.qs[i];if(!q.dupText||sc>q.dupScore){q.dupText=live[j][0].q;q.dupScore=sc;q.dupWhere=`câu ${live[j][1]+1} trong bộ đề`}}
+}
+function finishUnits(){applyKeys();D.units=[];const rm=dedupeDraft();saveDraft();
   if(!D.qs.length){const nm=D.name;D=null;saveDraft();uploadView();log(`Không tìm thấy câu hỏi trắc nghiệm nào trong “${nm}”.`,1);return}
-  review();const g=gaps();if(g.a||g.e)askOpen()}
+  review();if(rm)log(`Đã gộp ${rm} câu trùng y hệt trong tài liệu.`);markDupBank().then(()=>{saveDraft();if(view==='review')review()});const g=gaps();if(g.a||g.e)askOpen()}
 async function runUnits(){
   if(!D?.units?.length)return finishUnits();
   if(!isApi())return manualView();
@@ -659,7 +683,7 @@ function review(){
   ${qs.map((q,i)=>`<div class="rq"><div class="qn">Câu ${i+1} ${SRC[q.src]||''}${q.ans==null?'<span class="tag no">Chưa có đáp án</span>':''}</div><p class="q">${esc(q.q)}</p>
   ${q.opts.map((o,k)=>`<button class="opt ${q.ans===k?'ok':''}" data-act="setAns" data-v="${i}|${k}"><b>${L[k]}</b><span>${esc(o)}</span></button>`).join('')}
   ${q.alt!=null&&q.alt!==q.ans?`<div class="warn"><b>Đáp án trong đề là ${L[q.ans]}, nhưng AI cho rằng đúng là ${L[q.alt]}.</b>${q.warn?` Lý do: ${esc(q.warn)}`:''}<div class="row" style="margin-top:6px"><button data-act="useAlt" data-v="${i}">Đổi sang ${L[q.alt]}</button><button class="ghost" data-act="keepDe" data-v="${i}">Giữ ${L[q.ans]} theo đề</button></div></div>`
-  :q.warn?`<div class="warn">Lưu ý của AI: ${esc(q.warn)}</div>`:''}${safeUrl(q.ref)?`<p class="meta">Nguồn: <a href="${esc(q.ref)}" target="_blank" rel="noopener">${esc(q.ref)}</a></p>`:''}
+  :q.warn?`<div class="warn">Lưu ý của AI: ${esc(q.warn)}</div>`:''}${q.dupText?`<div class="warn"><b>Có thể trùng (${q.dupScore>=0.999?'y hệt':'giống '+Math.round(q.dupScore*100)+'%'}) với ${esc(q.dupWhere||'câu khác')}:</b> “${esc(q.dupText.length>140?q.dupText.slice(0,140)+'…':q.dupText)}”. Nếu đúng là trùng, bấm “Bỏ câu này”.<div class="row" style="margin-top:6px"><button class="ghost" data-act="notDup" data-v="${i}">Không trùng, giữ lại</button></div></div>`:''}${safeUrl(q.ref)?`<p class="meta">Nguồn: <a href="${esc(q.ref)}" target="_blank" rel="noopener">${esc(q.ref)}</a></p>`:''}
   <label class="f">Giải thích ${q.exp?(q.expSrc==='de'?'<span class="tag gt">Có sẵn trong đề</span>':q.expSrc?'<span class="tag ai">AI viết</span>':''):'<span class="tag no">Chưa có</span>'}<textarea class="ex" data-exp="${i}" rows="3" placeholder="Bắt buộc">${esc(q.exp)}</textarea></label>
   <button class="ghost" data-act="rmQ" data-v="${i}">Bỏ câu này</button></div>`).join('')}
   <div class="sticky row"><button class="pri" id="pub" data-act="publish">${D.target?`Thêm ${D.qs.length} câu vào bộ đề`:'Lưu và chia sẻ cho mọi người'}</button><span class="muted" id="rd"></span></div></section>`;
@@ -740,12 +764,12 @@ function home(){
   ${BANKS.map(card).join('')||'<div class="empty">Chưa có ai gửi ngân hàng đề.</div>'}`;
 }
 function card(b){
-  const p=prog(b.id),w=Object.values(p.wrong).filter(v=>v>0).length,w2=Object.values(p.wrong).filter(v=>v>1).length,h=p.hist,last=h[h.length-1],done=seenCount(p,+b.n),left=+b.n-done;
+  const p=prog(b.id),w=Object.values(p.wrong).filter(v=>v>0).length,w2=Object.values(p.wrong).filter(v=>v>1).length,h=p.hist,last=h[h.length-1],nLive=+b.n-(+b.nDel||0),done=Math.min(nLive,seenCount(p,+b.n)),left=Math.max(0,nLive-done);
   const bars=h.slice(-12).map(x=>{const r=x.n?x.s/x.n*100:0;return`<i class="${r<50?'lo':''}" style="height:${Math.max(6,r)}%"></i>`}).join('');
   return`<article class="set"><div><h3>${esc(b.name)}${b.nAI?`<span class="tag ai">${+b.nAI} câu AI giải</span>`:''}</h3></div>
   <div class="hist" aria-hidden="true">${bars}</div>
-  <div class="prog" style="margin:6px 0 2px;grid-column:1/-1" title="Đã đi qua ${done}/${+b.n} câu"><i style="width:${b.n?done/b.n*100:0}%"></i></div>
-  <p class="meta">Đã đi qua ${done}/${+b.n} câu · gửi bởi ${b.by===me.uid?'bạn':esc(b.byName||'một thành viên')} · ${w} câu đang sai${w2?` (${w2} câu thực sự chưa nhớ)`:''} · ${last?`lần gần nhất ${last.s}/${last.n}`:'chưa làm'}</p>
+  <div class="prog" style="margin:6px 0 2px;grid-column:1/-1" title="Đã đi qua ${done}/${nLive} câu"><i style="width:${nLive?done/nLive*100:0}%"></i></div>
+  <p class="meta">Đã đi qua ${done}/${nLive} câu · gửi bởi ${b.by===me.uid?'bạn':esc(b.byName||'một thành viên')} · ${w} câu đang sai${w2?` (${w2} câu thực sự chưa nhớ)`:''} · ${last?`lần gần nhất ${last.s}/${last.n}`:'chưa làm'}</p>
   <div class="acts"><button class="pri" data-act="setup" data-v="${esc(b.id)}|practice">Luyện tập</button><button data-act="setup" data-v="${esc(b.id)}|exam">Thi thử</button>
   ${done&&left?`<button data-act="setup" data-v="${esc(b.id)}|new">Làm tiếp ${left} câu chưa làm</button>`:''}
   <button data-act="setup" data-v="${esc(b.id)}|wrong" ${w?'':'disabled'}>Ôn câu sai (${w})</button>
@@ -760,34 +784,68 @@ async function viewBank(id,f){
   const b=BANKS.find(x=>x.id===id);if(!b)return home();
   if(!QS[id]){app.innerHTML='<p class="muted">Đang tải câu hỏi…</p>';try{await loadQs(id)}catch(e){app.innerHTML='<p class="log err">Không tải được bộ đề.</p><button data-act="home">← Trang chủ</button>';return}}
   view='viewBank';vw={id,f:f||'all',q:''};
-  const qs=QS[id],c={all:qs.length,ai:qs.filter(ansAI).length,de:qs.filter(q=>!ansAI(q)).length,exp:qs.filter(q=>!ansAI(q)&&q.expSrc&&q.expSrc!=='de').length,warn:qs.filter(q=>q.warn).length};
-  const chip=(k,t)=>`<button class="${vw.f===k?'pri':''}" data-act="vwf" data-v="${k}">${t} (${c[k]})</button>`;
+  const qs=QS[id].map(q=>q),live=qs.filter(q=>!q.del),c={all:live.length,notes:new Set((NOTES[id]||[]).map(n=>n.qi)).size,dup:'?',ai:live.filter(ansAI).length,de:live.filter(q=>!ansAI(q)).length,exp:live.filter(q=>!ansAI(q)&&q.expSrc&&q.expSrc!=='de').length,warn:live.filter(q=>q.warn).length};watchNotes(id);
+  const chip=(k,t)=>`<button class="${vw.f===k?'pri':''}" data-act="vwf" data-v="${k}">${t}${c[k]==='?'?'':` (${c[k]})`}</button>`;
   app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${esc(b.name)}</h2>
-  <p class="muted">${qs.length} câu. Số thứ tự là số câu trong đề. Nhãn cho biết đáp án lấy từ đâu.</p>
-  <div class="row" style="margin-top:10px">${chip('all','Tất cả')}${chip('ai','Đáp án AI giải')}${chip('de','Đáp án theo đề')}${c.exp?chip('exp','Giải thích do AI viết'):''}${c.warn?chip('warn','AI nghi đáp án đề sai'):''}</div>
+  <p class="muted">${live.length} câu. Số thứ tự là số câu trong đề. Nhãn cho biết đáp án lấy từ đâu.</p>
+  <div class="row" style="margin-top:10px">${chip('all','Tất cả')}${chip('ai','Đáp án AI giải')}${chip('de','Đáp án theo đề')}${c.exp?chip('exp','Giải thích do AI viết'):''}${c.warn?chip('warn','AI nghi đáp án đề sai'):''}${chip('notes','Có góp ý')}${chip('dup','Tìm câu trùng')}</div>
   <label class="f">Tìm trong đề<input id="vwq" type="search" placeholder="Gõ từ khoá trong câu hỏi hoặc phương án…"></label>
   <p class="meta" id="vwn"></p><div id="vwl"></div></section>`;
   $('vwq').addEventListener('input',e=>{vw.q=e.target.value;renderView()});renderView();
 }
+const canEditBank=id=>{const b=BANKS.find(x=>x.id===id);return owner||(b&&b.by===me.uid)};
+function viewItem(q,i,extra=''){return`<div class="rq" id="vq${i}"><div class="qn">Câu ${i+1} ${qTag(q)}</div><p class="q">${esc(q.q)}</p>
+    ${q.opts.map((o,k)=>`<div class="opt ${q.ans===k?'ok':''}" style="cursor:default"><b>${L[k]}</b><span>${esc(o)}</span></div>`).join('')}
+    <p style="margin:6px 0 0;font-size:15px"><b>Giải thích:</b> ${esc(q.exp)}</p>${q.warn?`<div class="warn">AI lưu ý: ${esc(q.warn)}</div>`:''}${safeUrl(q.ref)?`<p class="meta">Nguồn: <a href="${esc(q.ref)}" target="_blank" rel="noopener">${esc(q.ref)}</a></p>`:''}
+    ${extra}${canEditBank(vw.id)?`<button class="ghost" data-act="hideQ" data-v="${i}">Ẩn câu này khỏi đề</button>`:''}<div class="nbox" data-qi="${i}">${notesHTML(vw.id,i)}</div></div>`}
 function renderView(){
   const qs=QS[vw.id],t=norm(vw.q);
-  const ok=q=>(vw.f==='all'||(vw.f==='ai'&&ansAI(q))||(vw.f==='de'&&!ansAI(q))||(vw.f==='exp'&&!ansAI(q)&&q.expSrc&&q.expSrc!=='de')||(vw.f==='warn'&&q.warn))&&(!t||norm(q.q+' '+q.opts.join(' ')).includes(t));
-  const list=qs.map((q,i)=>[q,i]).filter(([q])=>ok(q));
+  if(vw.f==='dup'){
+    const live=qs.map((q,i)=>[q,i]).filter(([q])=>!q.del);$('vwn').textContent='Đang tìm câu trùng…';
+    setTimeout(()=>{const pr=dupPairs(live.map(x=>x[0])).sort((a,b)=>b[2]-a[2]);
+      $('vwn').textContent=pr.length?`Tìm thấy ${pr.length} cặp câu trùng hoặc gần giống (≥ 85%). ${canEditBank(vw.id)?'Ẩn câu thừa trong mỗi cặp.':'Chỉ chủ web hoặc người gửi đề ẩn được câu.'}`:'Không có câu nào trùng.';
+      $('vwl').innerHTML=pr.slice(0,150).map(([a,b,sc])=>`<div class="fill" style="padding:10px 14px"><h3>${sc>=0.999?'Trùng y hệt':'Giống '+Math.round(sc*100)+'%'}: câu ${live[a][1]+1} và câu ${live[b][1]+1}</h3>${viewItem(live[a][0],live[a][1])}${viewItem(live[b][0],live[b][1])}</div>`).join('')+(pr.length>150?'<p class="meta">Chỉ hiện 150 cặp đầu. Ẩn bớt rồi mở lại.</p>':'')},30);return}
+  const nq=new Set((NOTES[vw.id]||[]).map(n=>n.qi));
+  const ok=q=>!q.del&&(vw.f==='all'||(vw.f==='ai'&&ansAI(q))||(vw.f==='de'&&!ansAI(q))||(vw.f==='exp'&&!ansAI(q)&&q.expSrc&&q.expSrc!=='de')||(vw.f==='warn'&&q.warn)||vw.f==='notes')&&(!t||norm(q.q+' '+q.opts.join(' ')).includes(t));
+  const list=qs.map((q,i)=>[q,i]).filter(([q,i])=>ok(q)&&(vw.f!=='notes'||nq.has(i)));
   $('vwn').textContent=`Đang hiện ${list.length} câu`;
-  $('vwl').innerHTML=list.slice(0,400).map(([q,i])=>`<div class="rq"><div class="qn">Câu ${i+1} ${qTag(q)}</div><p class="q">${esc(q.q)}</p>
-    ${q.opts.map((o,k)=>`<div class="opt ${q.ans===k?'ok':''}" style="cursor:default"><b>${L[k]}</b><span>${esc(o)}</span></div>`).join('')}
-    <p style="margin:6px 0 0;font-size:15px"><b>Giải thích:</b> ${esc(q.exp)}</p>${q.warn?`<div class="warn">AI lưu ý: ${esc(q.warn)}</div>`:''}${safeUrl(q.ref)?`<p class="meta">Nguồn: <a href="${esc(q.ref)}" target="_blank" rel="noopener">${esc(q.ref)}</a></p>`:''}</div>`).join('')
-    +(list.length>400?`<p class="meta">Chỉ hiện 400 câu đầu. Gõ từ khoá để lọc bớt.</p>`:'')||'<p class="muted">Không có câu nào khớp.</p>';
+  $('vwl').innerHTML=list.slice(0,400).map(([q,i])=>viewItem(q,i)).join('')+(list.length>400?`<p class="meta">Chỉ hiện 400 câu đầu. Gõ từ khoá để lọc bớt.</p>`:'')||'<p class="muted">Không có câu nào khớp.</p>';
+}
+
+/* ================= Góp ý từng câu (mọi người được phép đều thấy) ================= */
+const NOTES={},openNotes=new Set();let notesBid=null,unsubNotes=null;
+function watchNotes(bid){if(notesBid===bid)return;unsubNotes?.();notesBid=bid;NOTES[bid]=NOTES[bid]||[];openNotes.clear();
+  unsubNotes=onSnapshot(collection(fs,'banks',bid,'notes'),sn=>{NOTES[bid]=sn.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.t||0)-(b.t||0));refreshNotes()},()=>{})}
+function refreshNotes(){for(const el of document.querySelectorAll('.nbox'))el.innerHTML=notesHTML(notesBid,+el.dataset.qi)}
+function notesHTML(bid,qi){
+  const q=QS[bid]?.[qi];if(!q)return'';const ns=(NOTES[bid]||[]).filter(n=>n.qi===qi),open=openNotes.has(qi),bk=BANKS.find(x=>x.id===bid);
+  const sug={};ns.forEach(n=>{if(Number.isInteger(n.ans)&&n.ans!==q.ans)sug[n.ans]=(sug[n.ans]||0)+1});
+  const sugTxt=Object.entries(sug).map(([a,c])=>`${c} người đề xuất ${L[a]}`).join(', ');
+  return`<div class="row" style="margin-top:8px"><button class="ghost" data-act="toggleNotes" data-v="${qi}" style="color:var(--pen);padding:4px 0;min-height:36px">${open?'▾':'▸'} Góp ý (${ns.length})${sugTxt?` · <span style="color:var(--amb)">${sugTxt}</span>`:''}</button></div>
+  ${open?`<div style="border-left:3px solid var(--line);padding:4px 0 4px 12px">
+    ${ns.map(n=>`<div style="margin:6px 0;font-size:15px"><b>${esc(n.by===me.uid?'Bạn':(n.byName||'Thành viên'))}</b> <small class="muted">${new Date(n.t||0).toLocaleString('vi-VN')}</small>${Number.isInteger(n.ans)?` <span class="tag ${n.ans===q.ans?'gt':'ai'}">Đề xuất đáp án ${L[n.ans]}${n.ans===q.ans?' (giống đáp án hiện tại)':''}</span>`:''}
+      <div style="white-space:pre-wrap">${esc(n.text)}</div>${n.by===me.uid||owner||bk?.by===me.uid?`<button class="ghost" data-act="delNote" data-v="${esc(n.id)}" style="min-height:30px;padding:2px 0;font-size:13px">Xoá</button>`:''}</div>`).join('')||'<p class="meta">Chưa có góp ý nào.</p>'}
+    <textarea class="ex" id="nt${qi}" rows="2" maxlength="1000" placeholder="Góp ý về đáp án, giải thích hoặc câu hỏi…"></textarea>
+    <div class="row" style="margin-top:6px"><select id="na${qi}" style="font-size:15px;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--bg)"><option value="">Không đề xuất đáp án</option>${q.opts.map((o,k)=>`<option value="${k}">Đề xuất đáp án đúng là ${L[k]}</option>`).join('')}</select>
+    <button class="pri" data-act="sendNote" data-v="${qi}">Gửi góp ý</button></div></div>`:''}`;
 }
 
 /* ================= Làm bài ================= */
-async function loadQs(id){if(QS[id])return QS[id];const s=await getDocs(collection(fs,'banks',id,'parts'));QS[id]=s.docs.map(x=>x.data()).sort((a,b)=>a.k-b.k).flatMap(x=>x.qs||[]);return QS[id]}
+const QMAP={};
+async function loadQs(id){if(QS[id])return QS[id];const s=await getDocs(collection(fs,'banks',id,'parts'));const ps=s.docs.map(x=>({pid:x.id,...x.data()})).sort((a,b)=>a.k-b.k);
+  QS[id]=[];QMAP[id]=[];for(const pt of ps)(pt.qs||[]).forEach((q,j)=>{QS[id].push(q);QMAP[id].push([pt.pid,j])});return QS[id]}
+/* Ẩn một câu (không xoá hẳn để số thứ tự câu và tiến độ của mọi người không đổi) */
+async function hideQ(id,qi){
+  const m=QMAP[id]?.[qi];if(!m)throw{message:'Không tìm thấy câu.'};const ref=doc(fs,'banks',id,'parts',m[0]),snap=await getDoc(ref);if(!snap.exists())throw{message:'Không tìm thấy phần chứa câu này.'};
+  const d=snap.data(),qs=[...d.qs];qs[m[1]]={...qs[m[1]],del:true};await setDoc(ref,{...d,qs});
+  const bk=BANKS.find(x=>x.id===id);await updateDoc(doc(fs,'banks',id),{nDel:(bk?.nDel||0)+1});QS[id][qi]={...QS[id][qi],del:true};
+}
 function saveProg(id){const p=prog(id);setDoc(doc(fs,'users',me.uid,'prog',id),{bid:id,wrong:p.wrong,hist:p.hist,seen:p.seen||''}).catch(()=>{})}
 const MODES={practice:['Luyện tập','Chọn là biết đúng sai ngay, kèm giải thích.'],exam:['Thi thử','Tính giờ, nộp bài mới chấm điểm.'],wrong:['Ôn câu sai','Chỉ những câu bạn từng làm sai. Làm đúng thì câu đó rời khỏi danh sách.'],new:['Làm tiếp câu chưa làm','Gồm các câu bạn chưa làm và các câu lần gần nhất làm sai, để đi hết cả đề. Chọn là biết đúng sai ngay.']};
 async function setupView(id,mode){
   const b=BANKS.find(x=>x.id===id);if(!b)return home();app.innerHTML='<p class="muted">Đang tải câu hỏi…</p>';
   try{await loadQs(id)}catch(e){app.innerHTML='<p class="log err">Không tải được bộ đề.</p><button data-act="home">← Trang chủ</button>';return}
-  view='setup';const N=QS[id].length,p=prog(id),all=QS[id].map((_,i)=>i),pool=mode==='wrong'?wrongIdx(id).sort((a,b)=>(p.wrong[b]||0)-(p.wrong[a]||0)):mode==='new'?all.filter(i=>!isSeen(p,i)):all;setup={id,mode,pool};
+  view='setup';const N=QS[id].filter(q=>!q.del).length,p=prog(id),all=QS[id].map((_,i)=>i).filter(i=>!QS[id][i].del),pool=mode==='wrong'?wrongIdx(id).sort((a,b)=>(p.wrong[b]||0)-(p.wrong[a]||0)):mode==='new'?all.filter(i=>!isSeen(p,i)):all;setup={id,mode,pool};
   const done=seenCount(p,N),n=mode==='exam'?Math.min(40,pool.length):mode==='new'?Math.min(40,pool.length):pool.length;
   if(!pool.length){app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${MODES[mode][0]}</h2><p>${mode==='new'?`Bạn đã đi hết ${N} câu của đề này.${wrongIdx(id).length?` Còn ${wrongIdx(id).length} câu trong mục câu sai, đó là những câu bạn chưa nhớ: bấm <b>Ôn câu sai</b> để ôn riêng.`:' Không còn câu nào sai, tuyệt vời.'}`:'Không có câu nào.'}</p><div class="row">${mode==='new'&&wrongIdx(id).length?`<button class="pri" data-act="setup" data-v="${esc(id)}|wrong">Ôn ${wrongIdx(id).length} câu sai</button>`:''}${mode==='new'?`<button data-act="resetSeen" data-v="${esc(id)}">Làm lại từ đầu</button>`:''}<button data-act="home">Về trang chủ</button></div></section>`;return}
   const QQ=QS[id],aiL=pool.filter(i=>ansAI(QQ[i])),cnt=k=>pool.filter(i=>QQ[i].src===k).length,expAI=pool.filter(i=>!ansAI(QQ[i])&&QQ[i].expSrc&&QQ[i].expSrc!=='de').length;
@@ -821,7 +879,7 @@ function quiz(){
   const ex=run.mode==='exam',show=!ex&&p!==null,done=run.picks.filter(x=>x!==null).length,right=run.list.filter((qi,k)=>run.picks[k]===qs[qi].ans).length;
   const opts=ord.map((oi,k)=>{let c='';if(show){if(oi===q.ans)c='ok';else if(oi===p)c='no'}else if(p===oi)c='sel';
     return`<button class="opt ${c}" data-act="pick" data-v="${oi}" ${show?'disabled':''}><b>${L[k]}</b><span>${esc(q.opts[oi])}</span></button>`}).join('');
-  const fb=show?`<div class="fb ${p===q.ans?'good':'bad'}">${p===q.ans?'Chính xác.':`Chưa đúng. Đáp án đúng là ${L[ord.indexOf(q.ans)]}.`}<p>${esc(q.exp)}</p>${srcNote(q)}${q.warn?`<small>Lưu ý: ${esc(q.warn)}</small>`:''}</div>`:'';
+  watchNotes(run.id);const fb=show?`<div class="fb ${p===q.ans?'good':'bad'}">${p===q.ans?'Chính xác.':`Chưa đúng. Đáp án đúng là ${L[ord.indexOf(q.ans)]}.`}<p>${esc(q.exp)}</p>${srcNote(q)}${q.warn?`<small>Lưu ý: ${esc(q.warn)}</small>`:''}</div><div class="nbox" data-qi="${run.list[i]}">${notesHTML(run.id,run.list[i])}</div>`:'';
   const sheet=run.list.map((qi,k)=>{const pk=run.picks[k];let c=k===i?'cur ':'';if(pk!==null)c+=ex?'f':(pk===qs[qi].ans?'ok':'no');return`<button class="bb ${c}" data-act="go" data-v="${k}" aria-label="Câu ${k+1}">${k+1}</button>`}).join('');
   app.innerHTML=`<div class="bar"><button class="back" data-act="quit">✕ ${ex?'Thoát':'Kết thúc'}</button><span>${ex?`Đã làm ${done}/${n}`:`Đúng ${right}/${done}`}</span>${ex?'<span class="tm" id="tm"></span>':''}</div>
   <div class="prog"><i style="width:${done/n*100}%"></i></div><div class="qn">Câu ${i+1} / ${n} ${qTag(q)}</div><p class="q">${esc(q.q)}</p>${opts}${fb}
@@ -843,7 +901,7 @@ function finish(){
 function result(r,ok,n,miss){
   view='result';const qs=QS[r.id],b=BANKS.find(x=>x.id===r.id),pct=Math.round(ok/n*100),sec=Math.round((Date.now()-r.t0)/1000);redo={id:r.id,list:miss.map(k=>r.list[k])};
   const items=miss.map(k=>{const q=qs[r.list[k]],o=r.ord[k],p=r.picks[k];return`<div class="rv"><div class="qn">Câu ${k+1} ${SRC[q.src]||''}</div><p class="q">${esc(q.q)}</p>
-    <p class="you">Bạn chọn: ${p===null?'(bỏ trống)':`${L[o.indexOf(p)]}. ${esc(q.opts[p])}`}</p><p class="ans">Đáp án: ${L[o.indexOf(q.ans)]}. ${esc(q.opts[q.ans])}</p><p class="muted">${esc(q.exp)}</p></div>`}).join('');
+    <p class="you">Bạn chọn: ${p===null?'(bỏ trống)':`${L[o.indexOf(p)]}. ${esc(q.opts[p])}`}</p><p class="ans">Đáp án: ${L[o.indexOf(q.ans)]}. ${esc(q.opts[q.ans])}</p><p class="muted">${esc(q.exp)}</p><div class="nbox" data-qi="${r.list[k]}">${notesHTML(r.id,r.list[k])}</div></div>`}).join('');watchNotes(r.id);
   app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${esc(b?.name||'')}</h2>
   <div class="score"><b class="${pct<50?'lo':''}">${ok}/${n}</b><span>${pct}% · điểm ${(ok/n*10).toFixed(1).replace('.',',')}/10</span></div>
   <p class="muted">${MODES[r.mode][0]} · ${Math.floor(sec/60)} phút ${sec%60} giây</p>
@@ -928,7 +986,13 @@ const act={
   setAns:v=>{const[i,k]=v.split('|').map(Number),q=D.qs[i];if(q.ans!==k){q.ans=k;q.src='sua';delete q.warn;delete q.ref;delete q.alt;delete q.altSrc}saveDraft();review()},
   rmQ:(v,b)=>arm(b,'Bấm lại để bỏ',()=>{D.qs.splice(+v,1);saveDraft();review()}),
   setup:v=>{const[id,m]=v.split('|');setupView(id,m)},
-  view:v=>{const[id,f]=v.split('|');viewBank(id,f)},vwf:v=>{vw.f=v;viewBank(vw.id,v)},
+  view:v=>{const[id,f]=v.split('|');viewBank(id,f)},
+  toggleNotes:v=>{const k=+v;openNotes.has(k)?openNotes.delete(k):openNotes.add(k);refreshNotes()},
+  sendNote:async(v,b)=>{const qi=+v,ta=$('nt'+qi),sel=$('na'+qi),t=(ta?.value||'').trim(),a=sel?.value===''?null:+sel.value;if(!t&&a==null)return;
+    b.disabled=true;try{await addDoc(collection(fs,'banks',notesBid,'notes'),{qi,text:t.slice(0,1000),ans:a,by:me.uid,byName:me.displayName||me.email,t:Date.now()});openNotes.add(qi)}catch(e){alertBox('Không gửi được góp ý: '+(e?.message||''))}b.disabled=false},
+  delNote:(v,b)=>arm(b,'Bấm lại để xoá',async()=>{try{await deleteDoc(doc(fs,'banks',notesBid,'notes',v))}catch(e){alertBox('Không xoá được: '+(e?.message||''))}}),
+  hideQ:(v,b)=>arm(b,'Bấm lại để ẩn câu này',async()=>{try{await hideQ(vw.id,+v);renderView()}catch(e){alertBox('Không ẩn được: '+(e?.message||'')+(/permission/i.test(e?.message||'')?' (câu do người khác thêm: chỉ chủ web ẩn được)':''))}}),
+  notDup:v=>{const q=D.qs[+v];delete q.dupText;delete q.dupScore;delete q.dupWhere;saveDraft();review()},vwf:v=>{vw.f=v;viewBank(vw.id,v)},
   start:()=>{const s=setup,max=s.pool.length;if(!max)return;let n=Math.min(max,Math.max(1,parseInt($('n').value)||max));let list=[...s.pool];if($('sq').checked)shuffle(list);
     if($('na')?.checked)list=list.filter(i=>!ansAI(QS[s.id][i]));if(!list.length)return;
     if($('pu')?.checked){const p=prog(s.id);list=[...list.filter(i=>!isSeen(p,i)),...list.filter(i=>isSeen(p,i))]}
