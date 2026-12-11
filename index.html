@@ -706,7 +706,7 @@ async function appendBank(b){
   for(let k=0;k<add;k++){log(`Đang lưu phần ${k+1}/${add}…`);await setDoc(doc(fs,'banks',id,'parts','p'+(base+k)),{k:base+k,by:me.uid,qs:qs.slice(k*P,k*P+P)})}
   await updateDoc(doc(fs,'banks',id),{n:old.length+qs.length,parts:base+add,nAI:(bk.nAI||0)+qs.filter(q=>q.src==='ai'||q.src==='web').length,t2:Date.now()});
   delete QS[id];D=null;saveDraft();idb.clear().catch(()=>{});home();
-  alertBox(`Đã thêm ${qs.length} câu vào “${bk.name}”${dup?`, bỏ qua ${dup} câu trùng`:''}.`);
+  alertBox(`Đã thêm ${qs.length} câu vào “${bk.name}”${dup?`, bỏ qua ${dup} câu trùng`:''}. Muốn AI kiểm tra lại đáp án có sẵn: Xem đề → “Nhờ AI soát đáp án của đề”.`);
 }
 async function publish(b){
   if(!D||busy)return;b.disabled=true;log('Đang lưu…');
@@ -716,6 +716,7 @@ async function publish(b){
     for(let k=0;k<parts;k++){log(`Đang lưu phần ${k+1}/${parts}…`);await setDoc(doc(fs,'banks',id,'parts','p'+k),{k,by:me.uid,qs:qs.slice(k*P,k*P+P)})}
     await setDoc(doc(fs,'banks',id),{id,name:D.name,by:me.uid,byName:me.displayName||me.email,t:Date.now(),n:qs.length,nAI:qs.filter(q=>q.src==='ai'||q.src==='web').length,parts});
     QS[id]=qs;D=null;saveDraft();idb.clear().catch(()=>{});home();
+    {const nd=qs.filter(q=>!['ai','web','gt'].includes(q.src)).length;if(nd)alertBox(`Đã đăng. Đề có ${nd} câu đã có sẵn đáp án: muốn AI kiểm tra lại thì vào Xem đề → “Nhờ AI soát đáp án của đề”.`)}
   }catch(e){b.disabled=false;log('Chưa lưu được: '+(e?.message||'bạn thử lại.'),1)}
 }
 
@@ -788,11 +789,12 @@ async function viewBank(id,f){
   const b=BANKS.find(x=>x.id===id);if(!b)return home();
   if(!QS[id]){app.innerHTML='<p class="muted">Đang tải câu hỏi…</p>';try{await loadQs(id)}catch(e){app.innerHTML='<p class="log err">Không tải được bộ đề.</p><button data-act="home">← Trang chủ</button>';return}}
   view='viewBank';vw={id,f:f||'all',q:''};
-  const qs=QS[id].map(q=>q),pp=prog(id),live=qs.filter((q,i)=>!q.del&&!isHid(pp,i)),c={all:live.length,mine:hidCount(pp),notes:new Set((NOTES[id]||[]).map(n=>n.qi)).size,dup:'?',ai:live.filter(ansAI).length,de:live.filter(q=>!ansAI(q)).length,exp:live.filter(q=>!ansAI(q)&&q.expSrc&&q.expSrc!=='de').length,warn:live.filter(q=>q.warn).length};watchNotes(id);
+  const qs=QS[id].map(q=>q),pp=prog(id),live=qs.filter((q,i)=>!q.del&&!isHid(pp,i)),aiq=new Set((NOTES[id]||[]).filter(isAINote).map(n=>n.qi)),c={all:live.length,mine:hidCount(pp),aigy:aiq.size,notes:new Set((NOTES[id]||[]).map(n=>n.qi)).size,dup:'?',ai:live.filter(ansAI).length,de:live.filter(q=>!ansAI(q)).length,exp:live.filter(q=>!ansAI(q)&&q.expSrc&&q.expSrc!=='de').length,warn:live.filter(q=>q.warn).length};watchNotes(id);
   const chip=(k,t)=>`<button class="${vw.f===k?'pri':''}" data-act="vwf" data-v="${k}">${t}${c[k]==='?'?'':` (${c[k]})`}</button>`;
   app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${esc(b.name)}</h2>
   <p class="muted">${live.length} câu. Số thứ tự là số câu trong đề. Nhãn cho biết đáp án lấy từ đâu.</p>
-  <div class="row" style="margin-top:10px">${chip('all','Tất cả')}${chip('ai','Đáp án AI giải')}${chip('de','Đáp án theo đề')}${c.exp?chip('exp','Giải thích do AI viết'):''}${c.warn?chip('warn','AI nghi đáp án đề sai'):''}${chip('notes','Có góp ý')}${hidCount(pp)?chip('mine','Tôi đã ẩn'):''}${chip('dup','Tìm câu trùng')}</div>
+  <div class="row" style="margin-top:10px">${chip('all','Tất cả')}${chip('ai','Đáp án AI giải')}${chip('de','Đáp án theo đề')}${c.exp?chip('exp','Giải thích do AI viết'):''}${c.warn?chip('warn','AI nghi đáp án đề sai'):''}${chip('notes','Có góp ý')}${chip('aigy','AI góp ý')}${hidCount(pp)?chip('mine','Tôi đã ẩn'):''}${chip('dup','Tìm câu trùng')}</div>
+  <div class="row" style="margin-top:10px"><button data-act="ckOpen" data-v="${esc(id)}">🤖 Nhờ AI soát đáp án của đề</button></div>
   <label class="f">Tìm trong đề<input id="vwq" type="search" placeholder="Gõ từ khoá trong câu hỏi hoặc phương án…"></label>
   <p class="meta" id="vwn"></p><div id="vwl"></div></section>`;
   $('vwq').addEventListener('input',e=>{vw.q=e.target.value;renderView()});renderView();
@@ -809,12 +811,81 @@ function renderView(){
     setTimeout(()=>{const pr=dupPairs(live.map(x=>x[0])).sort((a,b)=>b[2]-a[2]);
       $('vwn').textContent=pr.length?`Tìm thấy ${pr.length} cặp câu trùng hoặc gần giống (≥ 85%). Bấm “Ẩn với tôi” ở câu thừa để bỏ khỏi phần ôn của bạn${canEditBank(vw.id)?', hoặc “Ẩn khỏi đề cho mọi người” để dọn đề':''}.`:'Không có câu nào trùng.';
       $('vwl').innerHTML=pr.slice(0,150).map(([a,b,sc])=>`<div class="fill" style="padding:10px 14px"><h3>${sc>=0.999?'Trùng y hệt':'Giống '+Math.round(sc*100)+'%'}: câu ${live[a][1]+1} và câu ${live[b][1]+1}</h3>${viewItem(live[a][0],live[a][1])}${viewItem(live[b][0],live[b][1])}</div>`).join('')+(pr.length>150?'<p class="meta">Chỉ hiện 150 cặp đầu. Ẩn bớt rồi mở lại.</p>':'')},30);return}
-  const nq=new Set((NOTES[vw.id]||[]).map(n=>n.qi));
-  const pp=prog(vw.id);const ok=(q,i)=>!q.del&&(vw.f==='mine'?isHid(pp,i):!isHid(pp,i))&&(vw.f==='all'||vw.f==='mine'||(vw.f==='ai'&&ansAI(q))||(vw.f==='de'&&!ansAI(q))||(vw.f==='exp'&&!ansAI(q)&&q.expSrc&&q.expSrc!=='de')||(vw.f==='warn'&&q.warn)||vw.f==='notes')&&(!t||norm(q.q+' '+q.opts.join(' ')).includes(t));
-  const list=qs.map((q,i)=>[q,i]).filter(([q,i])=>ok(q,i)&&(vw.f!=='notes'||nq.has(i)));
+  const nq=new Set((NOTES[vw.id]||[]).map(n=>n.qi)),aq=new Set((NOTES[vw.id]||[]).filter(isAINote).map(n=>n.qi));
+  const pp=prog(vw.id);const ok=(q,i)=>!q.del&&(vw.f==='mine'?isHid(pp,i):!isHid(pp,i))&&(vw.f==='all'||vw.f==='mine'||(vw.f==='ai'&&ansAI(q))||(vw.f==='de'&&!ansAI(q))||(vw.f==='exp'&&!ansAI(q)&&q.expSrc&&q.expSrc!=='de')||(vw.f==='warn'&&q.warn)||vw.f==='notes'||vw.f==='aigy')&&(!t||norm(q.q+' '+q.opts.join(' ')).includes(t));
+  const list=qs.map((q,i)=>[q,i]).filter(([q,i])=>ok(q,i)&&(vw.f!=='notes'||nq.has(i))&&(vw.f!=='aigy'||aq.has(i)));
   $('vwn').textContent=`Đang hiện ${list.length} câu`;
   $('vwl').innerHTML=list.slice(0,400).map(([q,i])=>viewItem(q,i)).join('')+(list.length>400?`<p class="meta">Chỉ hiện 400 câu đầu. Gõ từ khoá để lọc bớt.</p>`:'')||'<p class="muted">Không có câu nào khớp.</p>';
 }
+
+/* ================= AI soát đáp án có sẵn của đề: chỉ đăng góp ý, không sửa đề ================= */
+const AIGY='🤖 AI góp ý';
+const isAINote=n=>String(n?.byName||'').startsWith(AIGY);
+const bitOn=(s,i)=>(s||'')[i]==='1';
+const bitSet=(s,i,v)=>{const a=(s||'').padEnd(i+1,'0').split('');a[i]=v?'1':'0';return a.join('').replace(/0+$/,'')};
+const CK_N=20;let CK=null,ckBid=null;
+const CHECK=(items,web)=>`Bạn là giảng viên đại học chuyên ngành, cẩn thận và chính xác. Dưới đây là các câu trắc nghiệm tiếng Việt ĐÃ CÓ đáp án theo đề ("dap_an_de"), có thể kèm giải thích của đề ("giai_thich_de").
+Nhiệm vụ: tự giải lại từng câu một cách độc lập, rồi so với đáp án và giải thích của đề.
+${web?'Hãy TRA CỨU TRÊN MẠNG các nguồn uy tín (giáo trình, văn bản pháp luật, chuẩn mực, tài liệu chính thức) để kiểm chứng những câu bạn nghi ngờ.':'Dùng kiến thức chuyên môn. Nếu bạn có công cụ tìm kiếm trên mạng thì tra cứu nguồn uy tín (giáo trình, văn bản pháp luật, chuẩn mực) để kiểm chứng những câu bạn nghi ngờ.'}
+CHỈ liệt kê những câu có vấn đề, mỗi câu một mục:
+- "loai":"dap_an" khi bạn tin chắc đáp án của đề sai. Ghi đáp án bạn cho là đúng vào "ans" (chữ cái "A", "B"…).
+- "loai":"giai_thich" khi đáp án của đề đúng nhưng giải thích của đề sai hoặc không khớp với đáp án. Để "ans": null.
+- "loai":"mo_ho" khi câu hỏi mơ hồ, có thể đúng nhiều đáp án tuỳ cách hiểu hoặc tuỳ văn bản áp dụng. "ans" là đáp án bạn nghiêng về, hoặc null.
+- "ly_do": 2–4 câu tiếng Việt, nêu rõ vì sao (dẫn điều luật, chuẩn mực, khái niệm nếu có). "ref": một đường dẫn nguồn nếu có, không thì null.
+Câu nào đề đúng thì KHÔNG đưa vào. Đừng đưa vào chỉ vì hơi phân vân. Nếu mọi câu đều đúng, trả về [].
+Giữ nguyên số "i" của từng câu như trong danh sách.
+Chỉ trả về đúng một khối JSON array, không viết gì thêm: [{"i":3,"loai":"dap_an","ans":"C","ly_do":"...","ref":null}]
+Câu hỏi:
+${JSON.stringify(items.map(x=>({i:x.i,q:x.q,opts:x.opts.map((o,k)=>L[k]+'. '+o),dap_an_de:L[x.ans],...(x.exp?{giai_thich_de:x.exp}:{})})))}`;
+const ckPrompt=part=>CHECK(part.map(i=>({i,...QS[CK.id][i]})),isApi()&&!!PROV[AI.prov]?.web);
+/* Câu cần soát: đáp án lấy từ đề (không phải AI giải), chưa có góp ý của AI, và (mặc định) bạn chưa soát */
+function ckTargets(id,again){const qs=QS[id],p=prog(id),aiq=new Set((NOTES[id]||[]).filter(isAINote).map(n=>n.qi));
+  return qs.map((_,i)=>i).filter(i=>{const q=qs[i];return!q.del&&q.ans!=null&&!ansAI(q)&&!aiq.has(i)&&(again||!bitOn(p.ck,i))})}
+const ckErr=e=>e?.code==='cancelled'?'Đã dừng.':/permission/i.test(e?.message||'')?'Không đăng được góp ý: luật Firestore mới chưa được Publier (chủ web cần dán luật mới vào Firebase).':(e?.message||'Có lỗi xảy ra.');
+async function ckView(id){
+  const b=BANKS.find(x=>x.id===id);if(!b)return home();
+  if(!QS[id]){app.innerHTML='<p class="muted">Đang tải câu hỏi…</p>';try{await loadQs(id)}catch(e){return home()}}
+  watchNotes(id);if(CK&&CK.id===id&&CK.parts.length&&!busy)return isApi()?ckScreen():ckManual();
+  view='ck';ckBid=id;const qs=QS[id],de=qs.filter(q=>!q.del&&q.ans!=null&&!ansAI(q)).length,t1=ckTargets(id,false),aiN=new Set((NOTES[id]||[]).filter(isAINote).map(n=>n.qi)).size;
+  app.innerHTML=`<section class="panel"><button class="back" data-act="view" data-v="${esc(id)}|all">← Về Xem đề</button><h2>Nhờ AI soát đáp án của đề</h2><p class="meta">${esc(b.name)}</p>
+  <p>AI tự giải lại các câu <b>đã có đáp án theo đề</b> rồi so sánh. Câu nào AI cho là đáp án sai, giải thích sai hoặc câu hỏi mơ hồ thì AI <b>đăng một góp ý</b> vào câu đó (kèm đáp án AI đề xuất và lý do).</p>
+  <p class="muted">Đề không bị sửa. Mọi người thấy góp ý của AI khi xem đề và khi ôn. Bạn hoặc người gửi đề đọc góp ý rồi tự quyết định.</p>
+  <ul class="muted" style="font-size:15px"><li>Câu có đáp án theo đề: <b>${de}</b></li><li>Đã có góp ý của AI: <b>${aiN}</b> (sẽ bỏ qua)</li><li>Còn cần soát: <b id="ckn">${t1.length}</b> câu, chia thành <b id="ckp">${Math.ceil(t1.length/CK_N)}</b> phần, mỗi phần ${CK_N} câu</li></ul>
+  <label class="o2"><input type="checkbox" id="cka"><span>Soát lại cả những câu tôi đã nhờ AI soát trước đây</span></label>
+  <p class="meta">Đang dùng: ${isApi()?`<b>${esc(PROV[AI.prov]?.n||'AI')}</b> tự động bằng khoá API của bạn${PROV[AI.prov]?.web?', có tra cứu trên mạng':''}`:'<b>sao chép và dán</b> với AI bạn dùng (miễn phí hay Pro đều được)'}. <button class="ghost" data-act="aiView" style="padding:0;min-height:0;color:var(--pen)">Đổi trong Cài đặt AI</button></p>
+  <div class="row"><button class="pri" data-act="ckGo">Bắt đầu soát</button></div><div class="log" id="log"></div></section>`;
+  $('cka').addEventListener('change',e=>{const n=ckTargets(id,e.target.checked).length;$('ckn').textContent=n;$('ckp').textContent=Math.ceil(n/CK_N)});
+}
+function ckStart(){const bid=ckBid;if(!bid||busy)return;
+  const list=ckTargets(bid,!!$('cka')?.checked);if(!list.length)return log('Không còn câu nào cần soát.',1);
+  const parts=[];for(let k=0;k<list.length;k+=CK_N)parts.push(list.slice(k,k+CK_N));
+  CK={id:bid,parts,tot:parts.length,done:0,found:0,n:0};isApi()?ckRun():ckManual()}
+async function ckApply(part,r){const qs=QS[CK.id],arr=toArr(r,'items');let n=0;
+  for(const x of arr){const i=Number(x?.i);if(!part.includes(i))continue;const q=qs[i],loai=String(x.loai||x.type||'dap_an'),a=ansIdx(x.ans,q.opts),why=String(x.ly_do||x.reason||'').trim();
+    if(loai==='dap_an'&&(a==null||a===q.ans))continue;if(!why&&loai!=='dap_an')continue;
+    const head=loai==='giai_thich'?`AI cho rằng đáp án ${L[q.ans]} đúng nhưng giải thích của đề chưa chính xác.`:loai==='mo_ho'?`AI thấy câu này mơ hồ${a!=null&&a!==q.ans?`, nghiêng về đáp án ${L[a]}`:''}.`:`AI cho rằng đáp án đúng là ${L[a]}, đề ghi ${L[q.ans]}.`;
+    const ref=safeUrl(x.ref),text=(head+(why?'\n'+why:'')+(ref?'\nNguồn: '+ref:'')).slice(0,1000);
+    await addDoc(collection(fs,'banks',CK.id,'notes'),{qi:i,text,ans:loai!=='giai_thich'&&a!=null&&a!==q.ans?a:null,by:me.uid,byName:`${AIGY} (nhờ bởi ${me.displayName||me.email})`.slice(0,200),t:Date.now()});n++}
+  const p=prog(CK.id);part.forEach(i=>p.ck=bitSet(p.ck,i,1));saveProg(CK.id);CK.found+=n;CK.n+=part.length;CK.done++;return n}
+function ckScreen(){view='ck';const b=BANKS.find(x=>x.id===CK.id);
+  app.innerHTML=`<section class="panel"><h2>AI đang soát đáp án</h2><p class="meta">${esc(b?.name||'')}</p><div class="log" id="log"></div>
+  <div class="row" style="margin-top:10px"><button data-act="ckStop">Dừng</button><button class="ghost" data-act="view" data-v="${esc(CK.id)}|aigy">Xem góp ý của AI</button></div></section>`}
+async function ckRun(){if(busy)return;const ctl=busy=new AbortController();ckScreen();
+  try{while(CK.parts.length){log(`AI đang soát phần ${CK.done+1}/${CK.tot}… Đã đăng ${CK.found} góp ý.`);
+      const t=await callAI(ckPrompt(CK.parts[0]),{web:!!PROV[AI.prov]?.web,signal:ctl.signal});await ckApply(CK.parts[0],pj(t));CK.parts.shift()}
+    busy=null;ckDone()}
+  catch(e){busy=null;app.querySelector('[data-act="ckStop"]')?.replaceWith(Object.assign(document.createElement('button'),{className:'pri',textContent:'Tiếp tục',onclick:()=>ckRun()}));log(ckErr(e)+` Còn ${CK.parts.length} phần chưa soát.`,e?.code!=='cancelled')}}
+function ckManual(){view='ck';const b=BANKS.find(x=>x.id===CK.id),part=CK.parts[0];
+  app.innerHTML=`<section class="panel"><button class="back" data-act="view" data-v="${esc(CK.id)}|aigy">← Về Xem đề</button>
+  <h2>AI soát đáp án · phần ${CK.done+1}/${CK.tot}</h2><p class="meta">${esc(b?.name||'')} · câu ${part.map(i=>i+1).join(', ')} · đã đăng ${CK.found} góp ý</p>
+  <ol class="steps"><li><b>Sao chép yêu cầu</b><textarea id="mp" readonly rows="5">${esc(ckPrompt(part))}</textarea><button class="pri" data-act="ckCopy">Sao chép yêu cầu</button></li>
+  <li><b>Mở AI bạn dùng và dán yêu cầu vào</b><div class="links">${CHATS.map(([n,h])=>`<a class="btn" href="${h}" target="_blank" rel="noopener">${n}</a>`).join('')}</div><small class="muted">Nếu AI có nút tìm kiếm trên mạng (Search, Tìm kiếm), hãy bật lên để AI kiểm chứng.</small></li>
+  <li><b>Sao chép toàn bộ câu trả lời của AI, dán vào đây</b><textarea id="ma" rows="6" class="ex" placeholder="Dán câu trả lời của AI… (nếu AI trả về [] nghĩa là phần này không có câu sai)"></textarea>
+  <div class="row"><button class="pri" data-act="ckApplyM">Xác nhận phần này</button><button data-act="ckSkip">Bỏ qua phần này</button></div></li></ol><div class="log" id="log"></div></section>`}
+function ckDone(){const c=CK;CK=null;view='ck';
+  app.innerHTML=`<section class="panel"><h2>Đã soát xong</h2><p>AI đã soát <b>${c.n}</b> câu và đăng <b>${c.found}</b> góp ý.</p>
+  <p class="muted">${c.found?'Góp ý của AI nằm ở mục Góp ý của từng câu, có nhãn “🤖 AI góp ý”. Bạn hoặc người gửi đề đọc lý do, đối chiếu giáo trình rồi tự quyết định có sửa hay không.':'AI không thấy câu nào sai.'}</p>
+  <div class="row"><button class="pri" data-act="view" data-v="${esc(c.id)}|aigy">Xem các câu AI góp ý</button><button data-act="home">Trang chủ</button></div></section>`}
 
 /* ================= Góp ý từng câu (mọi người được phép đều thấy) ================= */
 const NOTES={},openNotes=new Set();let notesBid=null,unsubNotes=null;
@@ -823,11 +894,12 @@ function watchNotes(bid){if(notesBid===bid)return;unsubNotes?.();notesBid=bid;NO
 function refreshNotes(){for(const el of document.querySelectorAll('.nbox'))el.innerHTML=notesHTML(notesBid,+el.dataset.qi)}
 function notesHTML(bid,qi){
   const q=QS[bid]?.[qi];if(!q)return'';const ns=(NOTES[bid]||[]).filter(n=>n.qi===qi),open=openNotes.has(qi),bk=BANKS.find(x=>x.id===bid);
-  const sug={};ns.forEach(n=>{if(Number.isInteger(n.ans)&&n.ans!==q.ans)sug[n.ans]=(sug[n.ans]||0)+1});
-  const sugTxt=Object.entries(sug).map(([a,c])=>`${c} người đề xuất ${L[a]}`).join(', ');
+  const sug={},sugAI=new Set();ns.forEach(n=>{if(Number.isInteger(n.ans)&&n.ans!==q.ans){if(isAINote(n))sugAI.add(n.ans);else sug[n.ans]=(sug[n.ans]||0)+1}});
+  const aiOnly=ns.some(n=>isAINote(n)&&!Number.isInteger(n.ans));
+  const sugTxt=[...[...sugAI].map(a=>`AI đề xuất ${L[a]}`),...(aiOnly&&!sugAI.size?['AI có lưu ý']:[]),...Object.entries(sug).map(([a,c])=>`${c} người đề xuất ${L[a]}`)].join(', ');
   return`<div class="row" style="margin-top:8px"><button class="ghost" data-act="toggleNotes" data-v="${qi}" style="color:var(--pen);padding:4px 0;min-height:36px">${open?'▾':'▸'} Góp ý (${ns.length})${sugTxt?` · <span style="color:var(--amb)">${sugTxt}</span>`:''}</button></div>
   ${open?`<div style="border-left:3px solid var(--line);padding:4px 0 4px 12px">
-    ${ns.map(n=>`<div style="margin:6px 0;font-size:15px"><b>${esc(n.by===me.uid?'Bạn':(n.byName||'Thành viên'))}</b> <small class="muted">${new Date(n.t||0).toLocaleString('vi-VN')}</small>${Number.isInteger(n.ans)?` <span class="tag ${n.ans===q.ans?'gt':'ai'}">Đề xuất đáp án ${L[n.ans]}${n.ans===q.ans?' (giống đáp án hiện tại)':''}</span>`:''}
+    ${ns.map(n=>`<div style="margin:6px 0;font-size:15px"><b>${esc(isAINote(n)?n.byName:n.by===me.uid?'Bạn':(n.byName||'Thành viên'))}</b> <small class="muted">${new Date(n.t||0).toLocaleString('vi-VN')}</small>${Number.isInteger(n.ans)?` <span class="tag ${n.ans===q.ans?'gt':'ai'}">Đề xuất đáp án ${L[n.ans]}${n.ans===q.ans?' (giống đáp án hiện tại)':''}</span>`:''}
       <div style="white-space:pre-wrap">${esc(n.text)}</div>${n.by===me.uid||owner||bk?.by===me.uid?`<button class="ghost" data-act="delNote" data-v="${esc(n.id)}" style="min-height:30px;padding:2px 0;font-size:13px">Xoá</button>`:''}</div>`).join('')||'<p class="meta">Chưa có góp ý nào.</p>'}
     <textarea class="ex" id="nt${qi}" rows="2" maxlength="1000" placeholder="Góp ý về đáp án, giải thích hoặc câu hỏi…"></textarea>
     <div class="row" style="margin-top:6px"><select id="na${qi}" style="font-size:15px;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--bg)"><option value="">Không đề xuất đáp án</option>${q.opts.map((o,k)=>`<option value="${k}">Đề xuất đáp án đúng là ${L[k]}</option>`).join('')}</select>
@@ -844,7 +916,7 @@ async function hideQ(id,qi){
   const d=snap.data(),qs=[...d.qs];qs[m[1]]={...qs[m[1]],del:true};await setDoc(ref,{...d,qs});
   const bk=BANKS.find(x=>x.id===id);await updateDoc(doc(fs,'banks',id),{nDel:(bk?.nDel||0)+1});QS[id][qi]={...QS[id][qi],del:true};
 }
-function saveProg(id){const p=prog(id);setDoc(doc(fs,'users',me.uid,'prog',id),{bid:id,wrong:p.wrong,hist:p.hist,seen:p.seen||'',hid:p.hid||''}).catch(()=>{})}
+function saveProg(id){const p=prog(id);setDoc(doc(fs,'users',me.uid,'prog',id),{bid:id,wrong:p.wrong,hist:p.hist,seen:p.seen||'',hid:p.hid||'',ck:p.ck||''}).catch(()=>{})}
 const MODES={practice:['Luyện tập','Chọn là biết đúng sai ngay, kèm giải thích.'],exam:['Thi thử','Tính giờ, nộp bài mới chấm điểm.'],wrong:['Ôn câu sai','Chỉ những câu bạn từng làm sai. Làm đúng thì câu đó rời khỏi danh sách.'],new:['Làm tiếp câu chưa làm','Gồm các câu bạn chưa làm và các câu lần gần nhất làm sai, để đi hết cả đề. Chọn là biết đúng sai ngay.']};
 async function setupView(id,mode){
   const b=BANKS.find(x=>x.id===id);if(!b)return home();app.innerHTML='<p class="muted">Đang tải câu hỏi…</p>';
@@ -933,7 +1005,7 @@ async function enter(){
   if(!owner)try{allowed=(await getDoc(doc(fs,'allow',me.email.toLowerCase()))).exists()}catch(e){}
   if(!owner&&!allowed)return noAccessView();
   app.innerHTML='<p class="muted">Đang tải…</p>';
-  try{const s=await getDocs(collection(fs,'users',me.uid,'prog'));PROG={};s.docs.forEach(d=>{const v=d.data();if(v.bid)PROG[v.bid]={wrong:v.wrong||{},hist:v.hist||[],seen:typeof v.seen==='string'?v.seen:'',hid:typeof v.hid==='string'?v.hid:''}})}catch(e){}
+  try{const s=await getDocs(collection(fs,'users',me.uid,'prog'));PROG={};s.docs.forEach(d=>{const v=d.data();if(v.bid)PROG[v.bid]={wrong:v.wrong||{},hist:v.hist||[],seen:typeof v.seen==='string'?v.seen:'',hid:typeof v.hid==='string'?v.hid:'',ck:typeof v.ck==='string'?v.ck:''}})}catch(e){}
   unsubBanks?.();let first=true;
   unsubBanks=onSnapshot(collection(fs,'banks'),sn=>{BANKS=sn.docs.map(d=>d.data()).filter(b=>b.id&&b.n).sort((a,b)=>Math.max(b.t||0,b.t2||0)-Math.max(a.t||0,a.t2||0));
     for(const k of Object.keys(QS))if(!BANKS.some(b=>b.id===k))delete QS[k];if(first||view==='home'){first=false;home()}},
@@ -995,6 +1067,10 @@ const act={
   hideMe:v=>{const p=prog(vw.id);setHid(p,+v,1);saveProg(vw.id);renderView()},
   unhideMe:v=>{const p=prog(vw.id);setHid(p,+v,0);saveProg(vw.id);renderView()},
   hideMeQuiz:(v,b)=>{const p=prog(run.id);setHid(p,+v,1);delete p.wrong[+v];saveProg(run.id);b.textContent='Đã ẩn với bạn';b.disabled=true},
+  ckOpen:v=>ckView(v),ckGo:()=>ckStart(),ckStop:()=>{busy?.abort()},ckCopy:(v,b)=>copyText(ckPrompt(CK.parts[0]),b),
+  ckApplyM:async(v,b)=>{const t=$('ma')?.value||'';if(!t.trim())return log('Bạn chưa dán câu trả lời của AI.',1);b.disabled=true;
+    try{await ckApply(CK.parts[0],pj(t));CK.parts.shift();CK.parts.length?ckManual():ckDone()}catch(e){b.disabled=false;log(ckErr(e),1)}},
+  ckSkip:(v,b)=>arm(b,'Bấm lại để bỏ qua',()=>{CK.parts.shift();CK.done++;CK.parts.length?ckManual():ckDone()}),
   toggleNotes:v=>{const k=+v;openNotes.has(k)?openNotes.delete(k):openNotes.add(k);refreshNotes()},
   sendNote:async(v,b)=>{const qi=+v,ta=$('nt'+qi),sel=$('na'+qi),t=(ta?.value||'').trim(),a=sel?.value===''?null:+sel.value;if(!t&&a==null)return;
     b.disabled=true;try{await addDoc(collection(fs,'banks',notesBid,'notes'),{qi,text:t.slice(0,1000),ans:a,by:me.uid,byName:me.displayName||me.email,t:Date.now()});openNotes.add(qi)}catch(e){alertBox('Không gửi được góp ý: '+(e?.message||''))}b.disabled=false},
