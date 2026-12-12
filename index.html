@@ -924,13 +924,16 @@ async function setupView(id,mode){
   view='setup';const p=prog(id),all=QS[id].map((_,i)=>i).filter(i=>!QS[id][i].del&&!isHid(p,i)),N=all.length,pool=mode==='wrong'?wrongIdx(id).sort((a,b)=>(p.wrong[b]||0)-(p.wrong[a]||0)):mode==='new'?all.filter(i=>!isSeen(p,i)):all;setup={id,mode,pool};
   const done=all.filter(i=>isSeen(p,i)).length,n=mode==='exam'?Math.min(40,pool.length):mode==='new'?Math.min(40,pool.length):pool.length;
   if(!pool.length){app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${MODES[mode][0]}</h2><p>${mode==='new'?`Bạn đã đi hết ${N} câu của đề này.${wrongIdx(id).length?` Còn ${wrongIdx(id).length} câu trong mục câu sai, đó là những câu bạn chưa nhớ: bấm <b>Ôn câu sai</b> để ôn riêng.`:' Không còn câu nào sai, tuyệt vời.'}`:'Không có câu nào.'}</p><div class="row">${mode==='new'&&wrongIdx(id).length?`<button class="pri" data-act="setup" data-v="${esc(id)}|wrong">Ôn ${wrongIdx(id).length} câu sai</button>`:''}${mode==='new'?`<button data-act="resetSeen" data-v="${esc(id)}">Làm lại từ đầu</button>`:''}<button data-act="home">Về trang chủ</button></div></section>`;return}
-  const QQ=QS[id],aiL=pool.filter(i=>ansAI(QQ[i])),cnt=k=>pool.filter(i=>QQ[i].src===k).length,expAI=pool.filter(i=>!ansAI(QQ[i])&&QQ[i].expSrc&&QQ[i].expSrc!=='de').length;
+  const QQ=QS[id],rg=(r=>Array.isArray(r)&&r[0]>=1&&r[1]<=QQ.length&&r[0]<=r[1]?r:[1,QQ.length])(lsGet('tn-rg-'+id,null)),aiL=pool.filter(i=>ansAI(QQ[i])),cnt=k=>pool.filter(i=>QQ[i].src===k).length,expAI=pool.filter(i=>!ansAI(QQ[i])&&QQ[i].expSrc&&QQ[i].expSrc!=='de').length;
   app.innerHTML=`<section class="panel"><button class="back" data-act="home">← Trang chủ</button><h2>${MODES[mode][0]}</h2>
   <p class="muted">${esc(b.name)} · ${pool.length} câu. ${MODES[mode][1]}</p>
   ${aiL.length||expAI?`<div class="warn"><b>${aiL.length} / ${pool.length} câu có đáp án do AI giải</b>${aiL.length?` (${[[cnt('gt'),'theo giáo trình'],[cnt('web'),'AI tra cứu trên mạng'],[cnt('ai'),'AI tự giải']].filter(x=>x[0]).map(x=>x[0]+' '+x[1]).join(', ')})`:''}${expAI?`; ${expAI} câu đáp án theo đề nhưng giải thích do AI viết`:''}. Các câu này có nhãn riêng khi làm bài, nên đối chiếu với giáo trình.
   ${aiL.length?`<details style="margin-top:6px"><summary style="cursor:pointer;font-weight:600">Xem nhanh danh sách câu AI giải</summary><button class="ghost" data-act="view" data-v="${esc(id)}|ai" style="min-height:0;padding:4px 0;color:var(--pen)">Mở trang xem đầy đủ các câu AI giải (có đáp án, giải thích) →</button><ol style="margin:6px 0 0;padding-left:20px">${aiL.map(i=>`<li value="${i+1}">${esc(QQ[i].q.length>110?QQ[i].q.slice(0,110)+'…':QQ[i].q)} <small>(${esc((SRC_Q[QQ[i].src]||[])[1]||'')})</small></li>`).join('')}</ol></details>`:''}</div>
   ${aiL.length<pool.length&&aiL.length?`<label class="ck"><input type="checkbox" id="na"><span>Bỏ qua các câu AI giải<small>Chỉ làm ${pool.length-aiL.length} câu có đáp án theo đề hoặc do người gửi chọn.</small></span></label>`:''}`
   :`<p class="note">Không có câu nào do AI giải: tất cả ${pool.length} câu có đáp án theo đề hoặc do người gửi chọn.</p>`}
+  <div class="f" style="margin-top:10px"><b>Khoảng câu muốn làm</b> <small class="muted">(theo số thứ tự câu trong đề, 1–${QQ.length})</small>
+  <div class="row" style="align-items:center;gap:8px;margin-top:4px"><span>Từ câu</span><input id="rf" type="number" inputmode="numeric" min="1" max="${QQ.length}" value="${rg[0]}" style="width:90px"><span>đến câu</span><input id="rt" type="number" inputmode="numeric" min="1" max="${QQ.length}" value="${rg[1]}" style="width:90px"><button class="ghost" data-act="rgAll" style="min-height:0;padding:0;color:var(--pen)">Cả đề</button></div>
+  <small class="meta" id="rgn"></small></div>
   <label class="f">Số câu<input id="n" type="number" inputmode="numeric" min="1" max="${pool.length}" value="${n}"></label>
   ${mode==='exam'?`<label class="f">Thời gian (phút)<input id="t" type="number" inputmode="numeric" min="1" value="${Math.max(1,Math.round(n*1.2))}"></label>`:''}
   ${mode!=='new'&&mode!=='wrong'&&done<N?`<label class="ck"><input type="checkbox" id="pu" checked><span>Ưu tiên câu chưa làm<small>Đã đi qua ${done}/${N} câu. Lấy các câu chưa làm trước, đủ số câu mới lấy thêm câu đã làm.</small></span></label>`:''}
@@ -939,7 +942,13 @@ async function setupView(id,mode){
   ${done?`<p class="meta">Đã đi qua ${done}/${N} câu của đề. <button class="ghost" data-act="resetSeen" data-v="${esc(id)}" style="min-height:0;padding:0;color:var(--pen)">Xoá đánh dấu đã làm</button></p>`:''}
   <label class="ck"><input type="checkbox" id="so"><span>Xáo trộn thứ tự đáp án<small>Nên tắt nếu có phương án kiểu “Cả A và B đều đúng”.</small></span></label>
   <div class="row"><button class="pri" data-act="start">Bắt đầu</button></div></section>`;
+  const upd=()=>{const[a,z]=rgGet(),k=pool.filter(i=>i>=a-1&&i<=z-1).length,nn=$('n');
+    $('rgn').textContent=a>z?'Số “từ câu” phải nhỏ hơn hoặc bằng “đến câu”.':`Trong khoảng câu ${a}–${z} có ${k} câu để làm${k<pool.length?` (trên tổng ${pool.length})`:''}.`;
+    nn.max=Math.max(1,k);if(+nn.value>k||nn.dataset.auto!=='0')nn.value=Math.max(1,mode==='exam'||mode==='new'?Math.min(40,k):k)};
+  $('n').addEventListener('input',()=>$('n').dataset.auto='0');
+  ['rf','rt'].forEach(x=>$(x).addEventListener('input',upd));upd();
 }
+function rgGet(){const L=QS[setup.id].length,c=v=>Math.min(L,Math.max(1,parseInt(v)||1));return[c($('rf')?.value||1),c($('rt')?.value||L)]}
 function start(list,mode,id,so,limit){
   const qs=QS[id];stop();run={id,mode,list,ord:list.map(qi=>{const k=[...qs[qi].opts.keys()];return so?shuffle(k):k}),picks:Array(list.length).fill(null),cur:0,t0:Date.now()};
   if(limit){run.end=Date.now()+limit*1000;tick=setInterval(timer,1000)}quiz();
@@ -1077,7 +1086,8 @@ const act={
   delNote:(v,b)=>arm(b,'Bấm lại để xoá',async()=>{try{await deleteDoc(doc(fs,'banks',notesBid,'notes',v))}catch(e){alertBox('Không xoá được: '+(e?.message||''))}}),
   hideQ:(v,b)=>arm(b,'Bấm lại để ẩn câu này',async()=>{try{await hideQ(vw.id,+v);renderView()}catch(e){alertBox('Không ẩn được: '+(e?.message||'')+(/permission/i.test(e?.message||'')?' (câu do người khác thêm: chỉ chủ web ẩn được)':''))}}),
   notDup:v=>{const q=D.qs[+v];delete q.dupText;delete q.dupScore;delete q.dupWhere;saveDraft();review()},vwf:v=>{vw.f=v;viewBank(vw.id,v)},
-  start:()=>{const s=setup,max=s.pool.length;if(!max)return;let n=Math.min(max,Math.max(1,parseInt($('n').value)||max));let list=[...s.pool];if($('sq').checked)shuffle(list);
+  rgAll:()=>{$('rf').value=1;$('rt').value=QS[setup.id].length;$('rf').dispatchEvent(new Event('input'))},
+  start:()=>{const s=setup,max=s.pool.length;if(!max)return;let n=Math.min(max,Math.max(1,parseInt($('n').value)||max));const[ra,rz]=rgGet();if(ra>rz)return;lsSet('tn-rg-'+s.id,[ra,rz]);let list=s.pool.filter(i=>i>=ra-1&&i<=rz-1);if(!list.length)return alertBox('Không có câu nào trong khoảng đã chọn.');n=Math.min(n,list.length);if($('sq').checked)shuffle(list);
     if($('na')?.checked)list=list.filter(i=>!ansAI(QS[s.id][i]));if(!list.length)return;
     if($('pu')?.checked){const p=prog(s.id);list=[...list.filter(i=>!isSeen(p,i)),...list.filter(i=>isSeen(p,i))]}
     n=Math.min(n,list.length);start(list.slice(0,n),s.mode,s.id,$('so').checked,s.mode==='exam'?Math.max(1,parseInt($('t').value)||n)*60:0)},
